@@ -4,6 +4,7 @@
 //                                     (TerminalThemesTab.exe does this for every weather profile)
 //   TerminalThemes.exe --on "name"   switch the weather on for a profile, by its name or guid (--off "name" switches it off); for scripts
 //   TerminalThemes.exe --remove      switch the weather off for every profile (before deleting the folder)
+//   TerminalThemes.exe --explorer    look after the File Explorer windows (fade them, put the backdrop behind each); starts with Windows while the switch is on
 //   TerminalThemes.exe --uninstall   the same without a message, plus: Start menu entry gone, this copy's backdrops and picker closed (Uninstall.cmd runs it)
 // The backdrop is an ordinary window kept right behind the terminal; the terminal's see-through background lets it show.
 using System;
@@ -65,6 +66,14 @@ static class N
     [DllImport("user32.dll")] public static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+    [DllImport("user32.dll")] public static extern bool GetLayeredWindowAttributes(IntPtr h, out uint key, out byte alpha, out uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SetProp(IntPtr h, string name, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetProp(IntPtr h, string name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr RemoveProp(IntPtr h, string name);
+    [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr hook);
+    [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
 
     public const string WtClass = "CASCADIA_HOSTING_WINDOW_CLASS";
     public static string Class(IntPtr h) { var s = new StringBuilder(80); GetClassName(h, s, 80); return s.ToString(); }
@@ -83,6 +92,7 @@ static class Paths
     public static string Current { get { return Path.Combine(Data, "current.json"); } }
     public static string Presets { get { return Path.Combine(App, "presets.json"); } }
     public static string Run { get { return Path.Combine(Data, "run"); } }
+    public static string Explorer { get { return Path.Combine(Data, "explorer.json"); } }
     public static void Log(string s) { try { File.AppendAllText(Path.Combine(Run, "helper.log"), DateTime.Now.ToString("s") + " " + s + "\r\n"); } catch { } }
 
     /* The app was called Terminal Weather before, and kept its data in a folder of that name. The first start of this version brings that folder along, once:
@@ -183,6 +193,8 @@ sealed class Backdrop
 {
     readonly IntPtr wt; readonly string markerDir, settingsPath, profile;
     readonly Window win; readonly Image img = new Image(); IntPtr me;
+    readonly bool xpl;                               /* behind a File Explorer window: no profile, no tab row, and closing it must not end the process (Xp.Watch has more of them) */
+    Canvas canvas; DispatcherTimer slow; readonly IntPtr[] hooks = new IntPtr[3]; volatile bool dead;
     readonly Fx fx = new Fx();
     WriteableBitmap bmp;
     N.WinEventProc hookProc;                         /* kept alive for the hooks */
@@ -192,14 +204,14 @@ sealed class Backdrop
     FileSystemWatcher watch;
     const int TabRow = 50, TabRowMax = 40;           /* height of the terminal's tab row in pixels at 100% scaling */
 
-    public Backdrop(IntPtr terminal, string markers, string profileGuid)
+    public Backdrop(IntPtr terminal, string markers, string profileGuid, bool explorer = false)
     {
-        wt = terminal; markerDir = markers; profile = profileGuid; settingsPath = Wt.SettingsFor(terminal);
+        wt = terminal; markerDir = markers; profile = profileGuid; xpl = explorer; settingsPath = xpl ? null : Wt.SettingsFor(terminal);
         win = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Focusable = false,
                            Left = -32000, Top = -32000, Width = 100, Height = 100, Title = "Terminal Themes backdrop", Background = Brushes.Transparent };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
         img.Stretch = Stretch.Fill; img.SnapsToDevicePixels = true;
-        var canvas = new Canvas { ClipToBounds = true }; canvas.Children.Add(img); win.Content = canvas;
+        canvas = new Canvas { ClipToBounds = true }; canvas.Children.Add(img); win.Content = canvas;
         win.SourceInitialized += delegate
         {
             me = new WindowInteropHelper(win).Handle;
@@ -213,11 +225,12 @@ sealed class Backdrop
             Reload();
             uint pid; N.GetWindowThreadProcessId(wt, out pid);
             hookProc = OnWinEvent;
-            N.SetWinEventHook(0x0003, 0x0017, IntPtr.Zero, hookProc, pid, 0, 0);       /* foreground, move/size, minimize */
-            N.SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, hookProc, pid, 0, 0);       /* moved or resized */
-            N.SetWinEventHook(0x8017, 0x8018, IntPtr.Zero, hookProc, pid, 0, 0);       /* cloaked (other virtual desktop) */
+            hooks[0] = N.SetWinEventHook(0x0003, 0x0017, IntPtr.Zero, hookProc, pid, 0, 0);       /* foreground, move/size, minimize */
+            hooks[1] = N.SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, hookProc, pid, 0, 0);       /* moved or resized */
+            hooks[2] = N.SetWinEventHook(0x8017, 0x8018, IntPtr.Zero, hookProc, pid, 0, 0);       /* cloaked (other virtual desktop) */
             Sync();
-            var slow = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            if (quitting) return;                      /* its window was gone already: nothing to keep going */
+            slow = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             slow.Tick += delegate { Housekeeping(); }; slow.Start();
             try
             {
@@ -234,8 +247,16 @@ sealed class Backdrop
 
     void Reload()
     {
+        if (quitting) return;
         fx.S = Config.LoadCurrent(); fps = fx.S.fps;
-        double op, r, g, b; Wt.Look(settingsPath, profile, out op, out r, out g, out b);
+        double op, r, g, b;
+        if (xpl)
+        {
+            /* Explorer's own colour, and under the picture either nothing (the desktop and the windows behind show through) or that colour as a solid base */
+            op = Xp.Cur.solid / 100.0; r = g = b = Xp.Light() ? 243 : 25;
+            canvas.Background = Xp.Cur.hide ? new SolidColorBrush(Color.FromRgb((byte)r, (byte)g, (byte)b)) : null;
+        }
+        else Wt.Look(settingsPath, profile, out op, out r, out g, out b);
         fx.BgR = r; fx.BgG = g; fx.BgB = b; fx.Boost = Math.Min(8, 1 / Math.Max(0.125, 1 - op));
         UpdateRunning();
         if (bmp != null) Frame();
@@ -294,7 +315,7 @@ sealed class Backdrop
         if (src != null && src.CompositionTarget != null) wpf = src.CompositionTarget.TransformToDevice.M11;
         double scale = Math.Max(1, N.GetDpiForWindow(wt) / 96.0);                               /* scaling of the monitor the terminal is on */
         px = Math.Max(1, (int)Math.Round(3 * scale));
-        int tab = (int)Math.Round((N.IsZoomed(wt) ? TabRowMax : TabRow) * scale);             /* start the picture under the tab row, not behind it */
+        int tab = xpl ? 0 : (int)Math.Round((N.IsZoomed(wt) ? TabRowMax : TabRow) * scale);             /* start the picture under the tab row, not behind it */
         hPx = Math.Max(px * 8, hPx - tab); Canvas.SetTop(img, tab / wpf);
         int w = (wPx + px - 1) / px, h = (hPx + px - 1) / px;
         img.Width = w * px / wpf; img.Height = h * px / wpf;
@@ -345,13 +366,27 @@ sealed class Backdrop
     }
 
     void UpdateRunning() { running = shown && !covered && fx.S.Animated; lastT = clock.Elapsed.TotalSeconds; }
-    void Quit() { if (quitting) return; quitting = true; running = false; try { if (markerDir != null) Directory.Delete(markerDir, true); } catch { } Application.Current.Shutdown(); }
+    void Quit()
+    {
+        if (quitting) return; quitting = true; running = false;
+        try { if (markerDir != null) Directory.Delete(markerDir, true); } catch { }
+        if (!xpl) { Application.Current.Shutdown(); return; }
+        dead = true;                                     /* one Explorer window closed: only this backdrop goes */
+        foreach (IntPtr h in hooks) if (h != IntPtr.Zero) N.UnhookWinEvent(h);
+        if (slow != null) slow.Stop();
+        try { if (watch != null) watch.Dispose(); } catch { }
+        try { win.Close(); } catch { }
+    }
+    public bool Dead { get { return dead; } }
+    public void Close() { Quit(); }
+    public void Refresh() { Reload(); }
+    public void Check() { Sync(); }                    /* the watcher asks often, so a closed Explorer window's backdrop goes at once */
 
     void Ticker()
     {
         IntPtr timer = N.CreateWaitableTimerEx(IntPtr.Zero, null, 2, 0x1F0003);               /* high-resolution timer, no system-wide timer change */
         if (timer == IntPtr.Zero) timer = N.CreateWaitableTimerEx(IntPtr.Zero, null, 0, 0x1F0003);
-        while (true)
+        while (!dead)
         {
             long due = -10000L * 1000 / Math.Max(1, running ? fps : 4);
             N.SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false);
@@ -359,6 +394,7 @@ sealed class Backdrop
             if (!running || Interlocked.Exchange(ref pending, 1) == 1) continue;
             win.Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(delegate { pending = 0; if (running) Frame(); }));
         }
+        N.CloseHandle(timer);
     }
 
     void Frame()
@@ -386,6 +422,7 @@ static class Program
             if (a == "--shot") return Shot(args);
             if (a == "--remove") return Picker.RemoveAll();
             if (a == "--uninstall") return Picker.Uninstall();
+            if (a == "--explorer") { N.SetProcessDpiAwarenessContext(new IntPtr(-4)); return Xp.Watch(); }
             if ((a == "--on" || a == "--off") && args.Length > 1) return Wt.SwitchByName(args[1], a == "--on") ? 0 : 1;
 
             N.SetProcessDpiAwarenessContext(new IntPtr(-4));                                     /* real pixels on every monitor, whatever its scaling */

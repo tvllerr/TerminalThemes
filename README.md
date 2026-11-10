@@ -49,14 +49,23 @@ The picture is not a terminal shader. It is an ordinary see-through window that 
 
 - The backdrop shows behind **every tab** of a window that has a themed tab.
 - Tabs that were open before you switched a profile on keep what they had; open a new one.
-- If you move the folder, open the picker once from its new place. It repoints your themed profiles to the new location.
+- If you move the folder, open the picker once from its new place. It repoints your themed profiles (and the File Explorer helper's start-up entry) to the new location.
 - For scripts: `TerminalThemes.exe --on "Profile name"`, `--off "Profile name"`, and `--remove` (everything off).
+
+## File Explorer
+
+The picker has a **File Explorer** panel. Switch on **Theme File Explorer windows** and every Explorer window gets the same look behind it as your terminal.
+
+- File Explorer has no see-through setting of its own, so each window is faded as a whole: file names and icons fade a little along with the background. **See-through** sets how much.
+- **Hide what is behind** puts a solid base under the picture, so the desktop and other windows do not show through an Explorer window.
+- Nothing is installed into Explorer and none of its files are changed. A small helper (`TerminalThemes.exe --explorer`) starts with Windows while the switch is on, to look after new Explorer windows.
+- Switching it off makes every window solid again, stops the helper and removes its start-up entry. `--remove` and Uninstall do the same.
 
 ## Uninstall
 
-Double-click **Uninstall.cmd** in the folder and press **Y**. It puts your terminal profiles back the way they were, removes the Start menu entry, deletes your saved looks and the settings backups (`%LOCALAPPDATA%\TerminalThemes`), and then deletes the program's own files. If a themed terminal is still open it asks you to close it first. A taskbar pin, if you made one, you unpin yourself.
+Double-click **Uninstall.cmd** in the folder and press **Y**. It puts your terminal profiles back the way they were, removes the Start menu entry, switches File Explorer back to normal, deletes your saved looks and the settings backups (`%LOCALAPPDATA%\TerminalThemes`), and then deletes the program's own files. If a themed terminal is still open it asks you to close it first. A taskbar pin, if you made one, you unpin yourself.
 
-By hand instead: open the picker, switch every profile off under **Terminals**, switch off the Start menu entry if you added it, and delete the folder. To also forget your saved look and the settings backups, delete `%LOCALAPPDATA%\TerminalThemes`.
+By hand instead: open the picker, switch every profile off under **Terminals**, switch **File Explorer** off if you had it on, switch off the Start menu entry if you added it, and delete the folder. To also forget your saved look and the settings backups, delete `%LOCALAPPDATA%\TerminalThemes`.
 
 ## Build it yourself
 

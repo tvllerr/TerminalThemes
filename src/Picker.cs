@@ -42,6 +42,7 @@ static class Picker
             if (!File.Exists(Path.Combine(Paths.App, f))) { Paths.Log("picker: " + f + " is missing"); return NotAllHere(); }
         try { Wt.Repair(); } catch (Exception e) { Paths.Log("repair: " + e.Message); }
         try { RenameShortcut(); } catch (Exception e) { Paths.Log("shortcut: " + e.Message); }
+        try { if (!Wt.Temporary && Xp.Load().on) { Xp.Mend(); Xp.Start(); } } catch (Exception e) { Paths.Log("explorer: " + e.Message); }   /* File Explorer is switched on but its watcher is not up, or the folder was moved */
         /* sharp on every monitor: both lines must run before the first window type loads */
         try { AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges", false); N.SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }
         int r;
@@ -70,6 +71,7 @@ static class Picker
             MessageBox(IntPtr.Zero, "Terminal Themes could not be switched off for:\n  " + string.Join("\n  ", failed) + "\n\nThose profiles still start through this folder, so keep it for now. Close Windows Terminal's settings (or make settings.json writable) and run this again.", Title, 0x30);
             return 1;
         }
+        try { Xp.Off(false); } catch (Exception e) { Paths.Log("explorer off: " + e.Message); }
         try { File.Delete(Shortcut); File.Delete(OldShortcut); } catch { }
         MessageBox(IntPtr.Zero, "Terminal Themes is switched off for " + (n == 1 ? "1 profile" : n + " profiles") + ".\n\nYou can delete its folder now. Your saved look is in\n" + Paths.Data, Title, 0x40);
         return 0;
@@ -95,7 +97,9 @@ static class Picker
         if (failed.Count > 0) return false;
         foreach (string lnk in new[] { Shortcut, OldShortcut })
             try { if (File.Exists(lnk) && PointsHere(lnk)) File.Delete(lnk); } catch (Exception e) { Paths.Log("uninstall: " + lnk + ": " + e.Message); }
+        try { Xp.Off(true); } catch (Exception e) { Paths.Log("uninstall: explorer: " + e.Message); }      /* File Explorer back to normal, its watcher asked to stop */
         StopOthers();
+        Xp.SolidAll();                                   /* a watcher that had to be ended the hard way could not tidy up itself */
         return true;
     }
 
@@ -206,7 +210,7 @@ static class Picker
         {
             { "presets", FromJson(ReadOr(Paths.Presets, "{\"presets\":[]}")) }, { "current", FromJson(Config.CurrentText()) },
             { "bg", Wt.PreviewBackground(all) }, { "profiles", ProfileRows(all) }, { "terminal", Wt.Installs().Count > 0 },
-            { "win11", Wt.Windows11 }, { "shortcut", File.Exists(Shortcut) }, { "version", Paths.Version }, { "mine", MineList() }
+            { "win11", Wt.Windows11 }, { "shortcut", File.Exists(Shortcut) }, { "version", Paths.Version }, { "mine", MineList() }, { "explorer", Xp.Row(Xp.Load()) }
         };
     }
 
@@ -365,6 +369,14 @@ static class Picker
             {
                 if (body is bool && (bool)body) MakeShortcut(); else File.Delete(Shortcut);
                 reply["shortcut"] = File.Exists(Shortcut);
+            }
+            else if (cmd == "explorer")                   /* body = { on, solid, hide }, any of them */
+            {
+                var b = (Dictionary<string, object>)body; Xp.Set x = Xp.Load();
+                if (b.ContainsKey("on")) x.on = b["on"] is bool && (bool)b["on"];
+                if (b.ContainsKey("hide")) x.hide = b["hide"] is bool && (bool)b["hide"];
+                if (b.ContainsKey("solid") && IsNum(b["solid"])) x.solid = Xp.Clamp(Convert.ToDouble(b["solid"], System.Globalization.CultureInfo.InvariantCulture));
+                reply["explorer"] = Xp.Row(Xp.Apply(x));
             }
             else if (cmd == "save") reply["mine"] = MineSave(body as string, BuiltInNames());        /* body = the look as JSON text, with its name */
             else if (cmd == "forget") reply["mine"] = MineForget(body as string);                    /* body = the name */

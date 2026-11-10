@@ -270,6 +270,68 @@ static class ProfilesTests
         if (Directory.Exists(held)) try { Directory.Delete(held); } catch { }
     }
 
+    /* File Explorer: the setting, the start-up entry and switching off. Under the test root no real Explorer window, start-up entry or watcher is touched */
+    static void ExplorerTests()
+    {
+        Check("explorer: test mode uses its own start-up key and sees no windows", Xp.RunKey == @"Software\TerminalThemesTest\Run" && Xp.Windows().Count == 0 && Xp.MutexName.EndsWith("_test"), Xp.RunKey);
+        Xp.Set d = Xp.Parse("{}");
+        Check("explorer: defaults are off, 78% solid, nothing hidden", !d.on && d.solid == 78 && !d.hide);
+        Xp.Set a = Xp.Parse("{\"on\":true,\"solid\":64.4,\"hide\":true}");
+        Check("explorer: a setting is read", a.on && a.solid == 64 && a.hide, Xp.Text(a));
+        Check("explorer: solid is kept between 50 and 95", Xp.Parse("{\"solid\":3}").solid == 50 && Xp.Parse("{\"solid\":100}").solid == 95 && Xp.Parse("{\"solid\":\"x\"}").solid == 78 && Xp.Clamp(double.NaN) == 78);
+        Check("explorer: rubbish is the defaults", !Xp.Parse("nonsense").on && !Xp.Parse("[1,2]").on && !Xp.Parse("{\"on\":\"yes\"}").on);
+        Check("explorer: text round trip", Xp.Text(Xp.Parse(Xp.Text(a))) == "{\"on\":true,\"solid\":64,\"hide\":true}", Xp.Text(a));
+        try { File.Delete(Paths.Explorer); } catch { }
+        Check("explorer: no file is the defaults", !Xp.Load().on && Xp.Load().solid == 78);
+        Xp.Save(a);
+        Check("explorer: saved and loaded, no .tmp left", Xp.Load().on && Xp.Load().solid == 64 && Xp.Load().hide && !File.Exists(Paths.Explorer + ".tmp"), File.ReadAllText(Paths.Explorer));
+        Xp.Save(new Xp.Set { on = true, solid = 80 });
+        Check("explorer: saved over an older setting", Xp.Load().solid == 80 && !Xp.Load().hide);
+
+        Xp.Autostart(false);
+        Check("explorer: no start-up entry to begin with", Xp.AutostartNow() == null && !Xp.AutostartHere());
+        Xp.Autostart(true);
+        Check("explorer: start-up entry starts this copy with --explorer", Xp.AutostartNow() == "\"" + Path.Combine(Paths.App, "TerminalThemes.exe") + "\" --explorer" && Xp.AutostartHere(), Xp.AutostartNow());
+        Xp.Autostart(true);
+        Check("explorer: on twice is the same entry", Xp.AutostartHere());
+        using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Xp.RunKey)) k.SetValue(Xp.RunValue, "\"C:\\Somewhere Else\\TerminalThemes.exe\" --explorer");
+        Check("explorer: another copy's start-up entry is not ours", !Xp.AutostartHere());
+        Xp.Save(new Xp.Set { on = true });
+        Xp.Off(true);
+        Check("explorer: off for this copy only: setting off, the other copy's entry stays", !Xp.Load().on && Xp.AutostartNow() != null, Xp.AutostartNow());
+        Xp.Save(new Xp.Set { on = true, solid = 70, hide = true });
+        Xp.Off(false);
+        Check("explorer: off for good: setting off (rest kept), entry gone", !Xp.Load().on && Xp.Load().solid == 70 && Xp.Load().hide && Xp.AutostartNow() == null);
+        using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Xp.RunKey)) k.SetValue(Xp.RunValue, "no quotes here");
+        Check("explorer: an entry we cannot read is not ours", !Xp.AutostartHere());
+        Xp.Mend();
+        Check("explorer: an entry we cannot read is mended to this copy", Xp.AutostartHere(), Xp.AutostartNow());
+        using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Xp.RunKey)) k.SetValue(Xp.RunValue, "\"C:\\Somewhere Else\\TerminalThemes.exe\" --explorer");
+        Xp.Mend();
+        Check("explorer: an entry whose program is gone (moved folder) is mended to this copy", Xp.AutostartHere(), Xp.AutostartNow());
+        string other = Path.Combine(Paths.Local, "other copy"); Directory.CreateDirectory(other); File.WriteAllText(Path.Combine(other, "TerminalThemes.exe"), "x");
+        using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Xp.RunKey)) k.SetValue(Xp.RunValue, "\"" + Path.Combine(other, "TerminalThemes.exe") + "\" --explorer");
+        Xp.Mend();
+        Check("explorer: another copy's entry that still works is left alone", !Xp.AutostartHere() && Xp.AutostartNow().Contains("other copy"), Xp.AutostartNow());
+        try { Directory.Delete(other, true); } catch { }
+        Xp.Autostart(false);
+        Xp.Mend();
+        Check("explorer: a missing entry is made again", Xp.AutostartHere());
+        Xp.Autostart(false);
+        Check("explorer: nothing here is ours to fade or make solid", !Xp.Mine(IntPtr.Zero) && !Xp.Fade(IntPtr.Zero, 78));
+
+        Xp.Set on = Xp.Apply(new Xp.Set { on = true, solid = 99 });
+        Check("explorer: switched on: saved, clamped, start-up entry made", on.solid == 95 && Xp.Load().on && Xp.AutostartHere() && !Xp.Running());
+        var failed = new List<string>();
+        Check("explorer: uninstall switches it off and removes the entry", Picker.UninstallQuiet(failed) && !Xp.Load().on && Xp.AutostartNow() == null);
+        Xp.Apply(new Xp.Set { on = true });
+        Xp.Apply(new Xp.Set { on = false, solid = 60 });
+        Check("explorer: switched off: saved, entry gone", !Xp.Load().on && Xp.Load().solid == 60 && Xp.AutostartNow() == null);
+        File.Delete(Paths.Explorer); Xp.Off(false);
+        Check("explorer: off with no setting file writes none", !File.Exists(Paths.Explorer));
+        try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\TerminalThemesTest", false); } catch { }
+    }
+
     /* the app was called Terminal Weather before: profiles that still start through the launcher's old name, and the data folder of the old name */
     static void RenameTests(string file, string launcher, string root)
     {
@@ -418,6 +480,7 @@ static class ProfilesTests
         OpenTargetTests(root);
         TabTests(root);
         RenameTests(file, launcher, root);
+        ExplorerTests();
 
         /* a copy of this PC's real settings, when the caller put one next to the test */
         string real = Path.Combine(Paths.App, "real-settings.json");

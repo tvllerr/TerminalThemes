@@ -415,6 +415,16 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       <p class="foot">Switching a profile on makes it start through Terminal Themes and, if it was solid, makes its background a little see-through. Switching it off puts it back the way it was. New tabs pick the change up; tabs that are already open keep what they had.</p>
       <div class="row"><label class="sw"><span class="tank mini" data-tank="live"><input type="checkbox" id="shortcut" value="shortcut"></span>Show Terminal Themes in the Start menu</label></div>
     </section>
+
+    <section class="panel wide" id="xpl">
+      <div class="lab"><span>File Explorer</span><span class="hint">the same look behind your folders</span></div>
+      <div class="row">
+        <label class="sw"><span class="tank mini" data-tank="live"><input type="checkbox" id="xp-on" value="xp-on"></span>Theme File Explorer windows</label>
+        <label class="sw" title="A solid base under the picture, so the desktop and the windows behind an Explorer window do not show through it"><span class="tank mini" data-tank="live"><input type="checkbox" id="xp-hide" value="xp-hide"></span>Hide what is behind</label>
+      </div>
+      <div class="grp"><div class="lab"><label for="xp-see">See-through</label><output id="o-xp-see"></output></div><div class="tank" data-tank="bright"><input type="range" id="xp-see" min="5" max="50" step="1" value="22"></div></div>
+      <p class="foot">File Explorer has no see-through setting of its own, so each of its windows is faded as a whole: file names and icons fade a little too. Nothing is installed into Explorer. While this is on, a small helper starts with Windows to look after new Explorer windows. Switching it off makes every window solid again.</p>
+    </section>
   </div>
 
   <p class="foot"><b>Good to know.</b> Amount and wind shape the weather; speed and brightness apply to everything. Aurora, fireflies and shooting stars look best at night, so try the clock set by hand. The look shows only in the terminal profiles you switch on under <b>Terminals</b>, and it pauses by itself when the terminal is minimised or covered.</p>
@@ -2599,6 +2609,26 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     var el = this;
     post('shortcut', el.checked).then(function (r) { el.checked = !!r.shortcut; say(r.shortcut ? 'Terminal Themes is in the Start menu.' : 'Removed from the Start menu.'); }, function (e) { el.checked = !el.checked; oops(e); });
   });
+  /* File Explorer: its windows faded a little, with the same backdrop behind them. The helper does the work; this is its switch */
+  (function () {
+    var box = document.getElementById('xpl'), on = document.getElementById('xp-on'), hide = document.getElementById('xp-hide'),
+        see = document.getElementById('xp-see'), out = document.getElementById('o-xp-see'), last = TW && TW.explorer, timer = 0;
+    if (!last) { box.hidden = true; return; }         /* plain preview in a browser, or an older helper */
+    function show(x, keepSlider) {
+      on.checked = !!x.on; hide.checked = !!x.hide;
+      if (!keepSlider) { see.value = 100 - x.solid; out.textContent = see.value + '%'; }
+    }
+    function send(body, msg, keepSlider) {
+      post('explorer', body).then(function (r) { last = r.explorer; show(last, keepSlider); if (msg) say(msg(last)); }, function (e) { show(last); oops(e); });
+    }
+    show(last);
+    on.addEventListener('change', function () { send({ on: on.checked }, function (x) { return x.on ? 'File Explorer is themed now.' : 'File Explorer is back to normal.'; }); });
+    hide.addEventListener('change', function () { send({ hide: hide.checked }); });
+    see.addEventListener('input', function () {
+      out.textContent = see.value + '%'; clearTimeout(timer);
+      timer = setTimeout(function () { send({ solid: 100 - see.value }, null, true); }, 120);
+    });
+  })();
   document.getElementById('open').addEventListener('click', function () {
     var on = firstOn();
     if (on) openTerm(on); else { say('Switch a terminal profile on first.', true); termsEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }

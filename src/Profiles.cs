@@ -108,6 +108,7 @@ static class Wt
     static string Long(string p) { try { var s = new StringBuilder(1024); uint n = GetLongPathNameW(p, s, 1024); return n > 0 && n < 1024 ? s.ToString() : p; } catch { return p; } }
 
     /* is this copy running from a temporary folder (opened from inside a zip)?  Profiles must never point at a launcher there */
+    public const string TemporaryNote = "Terminal Themes is running from a temporary folder (opened from inside a zip?). Extract the whole folder somewhere permanent first, then switch it on.";
     public static bool Temporary
     {
         get
@@ -365,7 +366,7 @@ static class Wt
 
     public static void Switch(string tag, string guid, bool on)
     {
-        if (on && Temporary) throw new InvalidOperationException("Terminal Themes is running from a temporary folder (opened from inside a zip?). Extract the whole folder somewhere permanent first, then switch it on.");
+        if (on && Temporary) throw new InvalidOperationException(TemporaryNote);
         Install ins = null; foreach (Install i in Installs()) if (i.Tag == tag) ins = i;
         if (ins == null) throw new InvalidOperationException("That Windows Terminal is no longer installed.");
         /* the terminal may rewrite its file at any moment; when it did so while this change was being worked out, start again from what is there now */
