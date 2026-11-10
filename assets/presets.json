@@ -20,6 +20,16 @@
     { "name": "Volcano Night",    "weather": "off",     "extras": ["shoot"],   "scene": "volcano",    "sky": "clear",  "amount": 220, "speed": 80, "brightness": 40, "wind": 20 },
     { "name": "Neon Rain",        "weather": "rain",    "extras": [],          "scene": "neon",       "sky": "off",    "amount": 260, "speed": 90, "brightness": 40, "wind": 10 },
     { "name": "Violet Neon Snow", "weather": "snow",    "extras": ["fog"],     "scene": "neon",       "sky": "off",    "amount": 140, "speed": 60, "brightness": 35, "wind": -10,
-      "tintLayers": ["scene"], "tintHue": 280, "rainbow": false, "rainbowSpeed": 30 }
+      "tintLayers": ["scene"], "tintHue": 280, "rainbow": false, "rainbowSpeed": 30 },
+    { "name": "Night Viaduct",     "weather": "off",    "extras": [],            "scene": "train",    "sky": "clear",  "amount": 220, "speed": 80,  "brightness": 40, "wind": 10 },
+    { "name": "Snowbound Express", "weather": "snow",   "extras": ["fog"],       "scene": "train",    "sky": "off",    "amount": 120, "speed": 70,  "brightness": 35, "wind": -15 },
+    { "name": "River Fireworks",   "weather": "off",    "extras": ["fireworks"], "scene": "train",    "sky": "clear",  "amount": 220, "speed": 80,  "brightness": 40, "wind": 5 },
+    { "name": "Balloon Morning",   "weather": "off",    "extras": ["birds"],     "scene": "balloons", "sky": "clear",  "amount": 220, "speed": 60,  "brightness": 40, "wind": 20 },
+    { "name": "Desert Caravan",    "weather": "off",    "extras": ["shoot"],     "scene": "dunes",    "sky": "clear",  "amount": 220, "speed": 70,  "brightness": 40, "wind": 15 },
+    { "name": "Sandstorm",         "weather": "off",    "extras": ["fog"],       "scene": "dunes",    "sky": "off",    "amount": 220, "speed": 100, "brightness": 40, "wind": 45 },
+    { "name": "Synth Sunset",      "weather": "off",    "extras": [],            "scene": "synth",    "sky": "off",    "amount": 220, "speed": 80,  "brightness": 40, "wind": 0 },
+    { "name": "Koi Pond",          "weather": "petals", "extras": [],            "scene": "koi",      "sky": "off",    "amount": 120, "speed": 60,  "brightness": 40, "wind": 10 },
+    { "name": "Rainy Window",      "weather": "rain",   "extras": [],            "scene": "pane",     "sky": "off",    "amount": 140, "speed": 70,  "brightness": 35, "wind": 5 },
+    { "name": "Festival Night",    "weather": "off",    "extras": ["fireworks"], "scene": "city",     "sky": "clear",  "amount": 220, "speed": 80,  "brightness": 40, "wind": 10 }
   ]
 }

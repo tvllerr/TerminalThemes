@@ -6,7 +6,7 @@ using System.Collections.Generic;
 public sealed class Settings
 {
     public string weather = "off", scene = "none", sky = "off";
-    public bool fog, fireflies, aurora, shoot, birds;
+    public bool fog, fireflies, aurora, shoot, birds, fireworks;
     public double amount = 220, speed = 100, bright = 35, wind = 15;
     public bool clockReal = true;
     public double hour = 12;
@@ -14,7 +14,7 @@ public sealed class Settings
     public bool tintScene, tintWeather, tintExtras, rainbow;     /* recolouring: which layers, and whether the colour cycles */
     public double tintHue = 200, rainbowSpeed = 30;              /* hue 0-359; seconds for one full loop of colours */
 
-    public bool Animated { get { return weather != "off" || scene != "none" || sky != "off" || fog || fireflies || aurora || shoot || birds; } }
+    public bool Animated { get { return weather != "off" || scene != "none" || sky != "off" || fog || fireflies || aurora || shoot || birds || fireworks; } }
 }
 
 public sealed class Fx
@@ -1252,6 +1252,770 @@ public sealed class Fx
         }
     }
 
+    /* ---------- session 11: six new scenes and the fireworks extra ----------
+       Same rules as the session 9 ones: own state, laid out again (lazily, on the first frame) when the size changes, plain blocks, state made once
+       and reused, and random numbers only from R11() (the page's r11()), so every older effect sees exactly the same Rnd() numbers as before. */
+
+    uint r11s = 20261111;
+    double R11()                                     /* mulberry32 */
+    {
+        unchecked
+        {
+            r11s += 0x6D2B79F5u;
+            uint t = (r11s ^ (r11s >> 15)) * (1u | r11s);
+            t = (t + (t ^ (t >> 7)) * (61u | t)) ^ t;
+            return (t ^ (t >> 14)) / 4294967296.0;
+        }
+    }
+    int R11i(int n) { return (int)Math.Floor(R11() * n); }
+
+    /* a ground outline as plain blocks, worked out once per size: top[x] = the first ground row of column x, the colour of a block comes from
+       Cls11 (mode 0: 1 on the top row, 0 below it; mode 1, dunes: lit[x] ? (top row ? 2 : 1) : 0). Flat list {x, y, w, h, colour, ...}, colour by colour. */
+    static int Cls11(int[] top, int[] lit, int mode, int x, int y)
+    {
+        if (mode == 0) return y == top[x] ? 1 : 0;
+        return lit[x] != 0 ? (y == top[x] ? 2 : 1) : 0;
+    }
+    static int[] Runs11(int[] top, int[] lit, int mode, int nc, int y1)
+    {
+        int lo = 1000000000, hi = -1000000000, n = top.Length, x, y, c, st; bool on; List<int> o = new List<int>();
+        for (x = 0; x < n; x++) { if (top[x] < lo) lo = top[x]; if (top[x] > hi) hi = top[x]; }
+        if (hi > y1) hi = y1;
+        for (c = 0; c < nc; c++)
+        {
+            for (y = lo; y <= hi; y++) for (x = 0, st = -1; x <= n; x++)
+            {
+                on = x < n && top[x] <= y && Cls11(top, lit, mode, x, y) == c;
+                if (on && st < 0) st = x;
+                if (!on && st >= 0) { o.Add(st); o.Add(y); o.Add(x - st); o.Add(1); o.Add(c); st = -1; }
+            }
+            if (hi < y1) for (x = 0, st = -1; x <= n; x++)      /* under the lowest dip every column is ground: whole runs of columns */
+            {
+                on = x < n && Cls11(top, lit, mode, x, hi + 1) == c;
+                if (on && st < 0) st = x;
+                if (!on && st >= 0) { o.Add(st); o.Add(hi + 1); o.Add(x - st); o.Add(y1 - hi); o.Add(c); st = -1; }
+            }
+        }
+        return o.ToArray();
+    }
+    double[] ra11 = new double[3];                   /* the alpha of each colour for RunsDraw */
+    void RunsDraw(int[] rr, double[][] cols)         /* cols[colour] = the fill for that colour, ra11[colour] = its alpha */
+    {
+        int c = -1;
+        for (int i = 0; i < rr.Length; i += 5)
+        {
+            if (rr[i + 4] != c) { c = rr[i + 4]; Col(cols[c], ra11[c]); }
+            Rect(rr[i], rr[i + 1], rr[i + 2], rr[i + 3]);
+        }
+    }
+    static int[] Spr11(string[] rows)                /* a picture of 'x' and '.' as runs {column, row, length, ...} */
+    {
+        List<int> o = new List<int>(); int r, q, st;
+        for (r = 0; r < rows.Length; r++) for (q = 0, st = -1; q <= rows[r].Length; q++)
+        {
+            bool on = q < rows[r].Length && rows[r][q] == 'x';
+            if (on && st < 0) st = q;
+            if (!on && st >= 0) { o.Add(st); o.Add(r); o.Add(q - st); st = -1; }
+        }
+        return o.ToArray();
+    }
+    void SprDraw(int[] rr, int x, int y, int fs) { for (int i = 0; i < rr.Length; i += 3) Rect(x + rr[i] * fs, y + rr[i + 1] * fs, rr[i + 2] * fs, fs); }
+    sealed class Dot11 { public double x, y, p; public int w, c; }
+
+    /* night train: a stone viaduct over a river, hills with a few village lights; now and then a train with lit windows
+       crosses (the signal turns green first, red behind it), its smoke hangs in the air and its windows shine in the water */
+    sealed class Smoke11 { public bool on; public double x, y, t, life = 1; }
+    static readonly double[][] TRHILL = { C(24, 30, 48), C(44, 52, 74) };
+    int trW = -1, trH = -1, tr_fs, tr_deck, tr_riv, tr_dh, tr_pw, tr_lo, tr_sx, tr_smI, tr_n, tr_d = 1, tr_dir = 1, tr_sig;
+    bool tr_on; double tr_x, tr_v, tr_next, tr_spark, tr_spx, tr_lx, tr_smT; int[] tr_win = new int[8];
+    int[] tr_hill = new int[1], tr_cols = new int[1], tr_pier = new int[1], tr_mk = new int[1];
+    List<Dot11> tr_vil = new List<Dot11>(), tr_gl = new List<Dot11>(); Smoke11[] tr_sm = new Smoke11[28];
+    void TrInit()
+    {
+        trW = W; trH = H;
+        int fs = H >= 90 ? 2 : 1, deck = Rd(H * 0.64), riv = Rd(H * 0.87), dh = Math.Max(2, Rd(H * 0.025));
+        int span = Math.Max(12, Rd(H * 0.19)), pw = Math.Max(3, Rd(span * 0.24)), off = R11i(span); double p1 = R11(), p2 = R11();
+        int[] hill = new int[W], bot = new int[W]; int x, k, q, b = 0; double u;
+        tr_fs = fs; tr_deck = deck; tr_riv = riv; tr_dh = dh; tr_pw = pw; tr_lo = 16 * fs; tr_sx = Rd(W * 0.1); tr_smI = 0; tr_smT = 0;
+        tr_on = false; tr_x = 0; tr_d = 1; tr_v = 0; tr_n = 0; for (k = 0; k < 8; k++) tr_win[k] = 0; tr_next = 2.5; tr_dir = 1; tr_sig = 0; tr_spark = 0; tr_spx = 0; tr_lx = 0;
+        tr_vil.Clear(); tr_gl.Clear();
+        for (x = 0; x < W; x++) { u = x / (double)W; hill[x] = Rd(H * (0.6 - 0.15 * (Tri(u * 1.7 + p1) * 0.65 + Tri(u * 4.3 + p2) * 0.35))); }
+        tr_hill = Runs11(hill, null, 0, 2, riv);
+        for (k = 0; k < 18; k++)
+        {
+            x = 2 + R11i(Math.Max(1, W - 4));
+            if (hill[x] < deck - 3) { Dot11 d = new Dot11(); d.x = x; d.y = hill[x] + 2 + R11i(deck - hill[x] - 3); d.p = R11() * 6.28; d.c = R11() < 0.25 ? 1 : 0; tr_vil.Add(d); }
+        }
+        int crown = deck + dh, spring = crown + Math.Max(3, Rd(span * 0.42)), last = -1, st = 0; double half = (span - pw) / 2.0;
+        List<int> cols = new List<int>(), pier = new List<int>(), mk = new List<int>();
+        for (x = 0; x <= W; x++)                     /* the stone under the deck, column by column (equal ones merged): piers go down to the water, arches curve up */
+        {
+            if (x < W)
+            {
+                q = (x + off) % span;
+                if (q < pw) b = riv;
+                else { u = q - pw - half + 0.5; b = Rd(spring - Math.Sqrt(Math.Max(0, half * half - u * u)) * (spring - crown) / half); }
+                if (q == 0 || (x == 0 && q < pw)) pier.Add(x - q);
+                bot[x] = b;
+            }
+            if (x == W || b != last) { if (x > 0) { cols.Add(st); cols.Add(x - st); cols.Add(last); } st = x; last = b; }
+        }
+        for (k = 0; k < Rd(W / 5.0); k++)
+        {
+            x = R11i(W - 2); q = deck + dh + 1 + R11i(Math.Max(1, riv - deck - dh - 2));
+            if (q < bot[x] - 1 && q < bot[x + 1] - 1) { mk.Add(x); mk.Add(q); }
+        }
+        tr_cols = cols.ToArray(); tr_pier = pier.ToArray(); tr_mk = mk.ToArray();
+        for (k = 0; k < 12; k++) { Dot11 g = new Dot11(); g.x = R11() * W; g.y = riv + 2 + R11i(Math.Max(1, H - riv - 2)); g.w = 2 + R11i(4); g.p = R11() * 6.28; tr_gl.Add(g); }
+        for (k = 0; k < 28; k++) tr_sm[k] = new Smoke11();
+        TrGo(0.45);                                  /* the scene starts with a train already on the bridge */
+    }
+    void TrGo(double at)                             /* a train sets off; at >= 0: it is already that far across */
+    {
+        int k; double len;
+        tr_on = true; tr_d = tr_dir; tr_dir = -tr_dir; tr_n = 4 + R11i(4); tr_v = Math.Max(24, W * (0.1 + R11() * 0.06)); len = tr_lo + tr_n * 14 * tr_fs;
+        tr_x = at >= 0 ? W * at - len : tr_d > 0 ? -len - 4 : W + 4; tr_smT = 0;
+        for (k = 0; k < tr_n; k++) tr_win[k] = 1 + R11i(15);       /* which of its 4 windows are lit, as bits */
+    }
+    double TrX(int q, int w) { return tr_d > 0 ? tr_lx + q : tr_lx + tr_lo - q - w; }      /* a part of the engine, measured from its back, facing the way it runs */
+    double TrCar(int k, int cl, int fs) { return tr_d > 0 ? tr_x + k * (cl + fs) : tr_x + tr_lo + fs + k * (cl + fs); }
+    void DrawTrain(double dt)
+    {
+        if (trW != W || trH != H) TrInit();
+        double a = Math.Min(1, B * 2.2), x, s; int fs = tr_fs, deck = tr_deck, riv = tr_riv, ch = 5 * fs, cl = 13 * fs, lo = tr_lo, n, k, i, y, w, len = lo + tr_n * (cl + fs), p, xi; Smoke11 sm; Dot11 d;
+        if (!tr_on)                                  /* waiting: the signal goes green a little before the train comes */
+        {
+            tr_next -= dt * SP; tr_sig = tr_next < 2.5 ? 1 : 0;
+            if (tr_next <= 0) { TrGo(-1); len = lo + tr_n * (cl + fs); }
+        }
+        else
+        {
+            tr_x += tr_d * tr_v * dt * SP;
+            x = tr_d > 0 ? tr_x + len : tr_x; if ((tr_d > 0 && x > tr_sx) || (tr_d < 0 && x < tr_sx)) tr_sig = 0;
+            if ((tr_d > 0 && tr_x > W + 4) || (tr_d < 0 && tr_x + len < -4)) { tr_on = false; tr_next = 6 + R11() * 9; }
+        }
+        tr_lx = tr_d > 0 ? tr_x + tr_n * (cl + fs) : tr_x;
+        ra11[0] = a; ra11[1] = a; RunsDraw(tr_hill, TRHILL);
+        for (n = 0; n < tr_vil.Count; n++) { d = tr_vil[n]; if (d.c != 0) Col(131, 165, 152, a * (0.5 + 0.35 * Math.Sin(T * 0.6 + d.p))); else Col(250, 189, 47, a * (0.5 + 0.35 * Math.Sin(T * 0.6 + d.p))); R(d.x, d.y, 1, 1); }
+        Col(10, 26, 40, Math.Min(1, a * 1.1)); R(0, riv, W, H - riv + 1);                                    /* the river */
+        Col(50, 74, 96, a * 0.8); R(0, riv, W, 1);
+        Col(26, 28, 36, a * 0.7); k = Rd((riv - deck) * 0.45);                                               /* the piers in the water, broken up by ripples */
+        for (n = 0; n < tr_pier.Length; n++) for (i = 0; i < k; i += 2) R(tr_pier[n] + Rd(Math.Sin(T * 1.6 + i * 0.8 + n) * 0.8), riv + 1 + i, tr_pw, 1);
+        Col(131, 165, 152, a * 0.45);
+        for (n = 0; n < tr_gl.Count; n++) { d = tr_gl[n]; d.x += dt * SP * (2 + S.wind * 0.04); if (d.x > W) d.x -= W + 6; else if (d.x < -6) d.x += W + 6; if (Math.Sin(T * 1.3 + d.p) > -0.2) R(d.x, d.y, d.w, 1); }
+        Col(50, 46, 52, a); R(0, deck, W, tr_dh);                                                            /* the viaduct */
+        Col(38, 35, 42, a); for (n = 0; n < tr_cols.Length; n += 3) R(tr_cols[n], deck + tr_dh, tr_cols[n + 1], tr_cols[n + 2] - deck - tr_dh);
+        Col(58, 54, 60, a); for (n = 0; n < tr_mk.Length; n += 2) R(tr_mk[n], tr_mk[n + 1], 2, 1);
+        x = tr_sx;                                                                                           /* the signal */
+        Col(20, 20, 26, a); R(x, deck - 10 * fs, fs, 10 * fs);
+        if (tr_sig != 0) Col(110, 240, 140, a * 0.14); else Col(251, 73, 52, a * 0.14);
+        R(x - 2 * fs, deck - 13 * fs, 5 * fs, 5 * fs);
+        if (tr_sig != 0) Col(110, 240, 140, a); else Col(251, 73, 52, a);
+        R(x, deck - 11 * fs, fs, fs);
+        if (tr_on)
+        {
+            tr_smT += dt * SP;
+            while (tr_smT > 0.11) { tr_smT -= 0.11; sm = tr_sm[tr_smI]; tr_smI = (tr_smI + 1) % tr_sm.Length; sm.on = true; sm.x = TrX(11 * fs, 2 * fs) + fs; sm.y = deck - 1 - ch - 3 * fs; sm.t = 0; sm.life = 2.4 + R11() * 2; }
+        }
+        for (n = 0; n < tr_sm.Length; n++)           /* the smoke stays where it was let out: it rises, grows, leans with the wind and thins */
+        {
+            sm = tr_sm[n]; if (!sm.on) continue;
+            sm.t += dt * SP; if (sm.t > sm.life) { sm.on = false; continue; }
+            s = sm.t / sm.life; sm.y -= dt * SP * (6 - s * 4) * fs; sm.x += dt * SP * (S.wind * 0.25 + 1);
+            w = Rd((1 + s * 3) * fs); Col(150, 150, 168, a * 0.3 * (1 - s));
+            R(sm.x - w, sm.y - (w >> 1), w * 2, w); if (w > 1) R(sm.x - (w >> 1), sm.y - w, w, w * 2);
+        }
+        y = deck - 1 - ch;
+        if (tr_on)
+        {
+            Col(24, 24, 32, Math.Min(1, a * 1.3));
+            for (k = 0; k < tr_n; k++) R(TrCar(k, cl, fs), y, cl, ch);
+            R(tr_x, y + 3 * fs, len, fs);            /* couplings */
+            R(TrX(0, 5 * fs), y - 2 * fs, 5 * fs, ch + 2 * fs); R(TrX(5 * fs, 10 * fs), y + fs, 10 * fs, ch - fs);        /* the engine: cab, boiler, dome, chimney, buffer */
+            R(TrX(7 * fs, 2 * fs), y, 2 * fs, fs); R(TrX(11 * fs, 2 * fs), y - 2 * fs, 2 * fs, 3 * fs); R(TrX(15 * fs, fs), y + 2 * fs, fs, ch - 2 * fs);
+            Col(52, 54, 70, a); for (k = 0; k < tr_n; k++) R(TrCar(k, cl, fs) + fs, y, cl - 2 * fs, fs);
+            for (i = 0; i < 2; i++)                  /* windows: lit ones warm, the others dim */
+            {
+                if (i != 0) Col(250, 200, 110, a); else Col(60, 56, 64, a);
+                for (k = 0; k < tr_n; k++) { x = TrCar(k, cl, fs) + fs; for (n = 0; n < 4; n++) if (((tr_win[k] >> n) & 1) == i) R(x + n * 3 * fs, y + fs + fs, 2 * fs, 2 * fs); }
+            }
+            Col(254, 150, 50, a * (0.75 + 0.25 * Math.Sin(T * 13))); R(TrX(fs, 2 * fs), y - fs, 2 * fs, 2 * fs);           /* firelight in the cab */
+            x = TrX(15 * fs, fs); Col(255, 244, 200, a); R(x, y + fs, fs, fs);                                                  /* the headlamp and its beam */
+            for (k = 0; k < 4; k++) { w = 8 * fs; Col(251, 241, 199, a * 0.08 * (1 - k / 4.0)); R(tr_d > 0 ? x + fs + k * w : x - (k + 1) * w, y + fs - k * fs / 2.0 - (k >> 1), w, fs + k); }
+            if (tr_spark > 0) tr_spark -= dt * SP; else if (R11() < dt * SP * 1.2) { tr_spark = 0.07; tr_spx = tr_x + R11() * len; }
+            if (tr_spark > 0) { Col(200, 225, 255, a); R(tr_spx, deck - 1, fs, fs); }
+            Col(250, 200, 110, a * 0.22);                                                                                       /* its windows in the river */
+            p = riv + 2 + Rd((riv - y) * 0.3);
+            for (k = 0; k < tr_n; k++) { x = TrCar(k, cl, fs) + fs; for (n = 0; n < 4; n++) if (((tr_win[k] >> n) & 1) != 0 && (n + k + (int)Math.Floor(T * 4)) % 4 != 0) R(x + n * 3 * fs + Rd(Math.Sin(T * 2 + x * 0.3 + n)), p + (n & 1), 2 * fs, 1); }
+        }
+        Col(64, 60, 66, a); R(0, deck - 1, W, 1);                                                            /* the rail and a thin railing in front of the train */
+        Col(40, 38, 46, a * 0.8); R(0, deck - 1 - 2 * fs, W, 1); for (xi = 1; xi < W; xi += 6 * fs) R(xi, deck - 2 * fs, 1, 2 * fs - 1);
+    }
+
+    /* hot-air balloons: striped balloons drift over rolling hills with the wind; when one sinks below its height the pilot
+       fires the burner (a flame and a glow) and it climbs again, now and then just a short blip */
+    sealed class Bal11 { public double z, x, y, cy, vy, burn; public int c, r0, eh; public int[] hw; }
+    sealed class Mist11 { public double x, y, sp; public int w; }
+    static readonly double[][][] BLC = {
+        new[] { C(204, 56, 48), C(250, 189, 47) }, new[] { C(60, 120, 180), C(235, 219, 178) }, new[] { C(120, 170, 90), C(250, 189, 47) },
+        new[] { C(211, 134, 155), C(131, 165, 152) }, new[] { C(254, 128, 25), C(130, 80, 160) }, new[] { C(250, 189, 47), C(69, 133, 136) } };
+    static readonly double[][][] BLCOL = MakeBlcol();       /* per balloon, per band k: the colour, the lit one, the shaded one, rounded the way the page's rgb() rounds them */
+    static double[][][] MakeBlcol()
+    {
+        var o = new double[BLC.Length][][];
+        for (int c = 0; c < BLC.Length; c++)
+        {
+            o[c] = new double[6][];
+            for (int k = 0; k < 6; k++)
+            {
+                double[] cc = BLC[c][k & 1], m = k < 2 ? cc : k < 4 ? Mix(cc, C(255, 236, 200), 0.35) : Mix(cc, C(16, 16, 34), 0.45);
+                o[c][k] = C(Rd(m[0]), Rd(m[1]), Rd(m[2]));
+            }
+        }
+        return o;
+    }
+    static readonly double[][][] BLHC = { new[] { C(50, 62, 86), C(78, 90, 114) }, new[] { C(38, 56, 66), C(66, 90, 92) }, new[] { C(26, 38, 40), C(46, 64, 56) } };
+    static readonly double[] BLMY = { 0.83, 0.9, 0.96 };
+    int blW = -1, blH = -1; double bl_sz; int[][] bl_hl = new int[3][]; List<int> bl_trees = new List<int>(); List<Bal11> bl_bl = new List<Bal11>(); Mist11[] bl_mist = new Mist11[3];
+    static readonly double[][] BLSPEC = { new[] { 0.79, 0.07, 1.3 }, new[] { 0.87, 0.07, 2.2 }, new[] { 0.95, 0.06, 3.4 } };
+    void BlInit()
+    {
+        blW = W; blH = H; bl_sz = Math.Max(0.55, Math.Min(1.7, H / 140.0)); bl_trees.Clear(); bl_bl.Clear();
+        int l, x, k, i, r0, eh, bx; double u, p1, p2, z, uu; int[] top;
+        for (l = 0; l < 3; l++)
+        {
+            p1 = R11() * 6.28; p2 = R11() * 6.28; top = new int[W];
+            for (x = 0; x < W; x++) { u = x / (double)W * BLSPEC[l][2] * 6.28; top[x] = Rd(H * (BLSPEC[l][0] - BLSPEC[l][1] * (0.5 + 0.35 * Math.Sin(u + p1) + 0.15 * Math.Sin(u * 2.7 + p2)))); }
+            bl_hl[l] = Runs11(top, null, 0, 2, H);
+            if (l == 1) for (k = 0; k < 10; k++) { bx = 1 + R11i(Math.Max(1, W - 2)); bl_trees.Add(bx); bl_trees.Add(top[bx]); }
+        }
+        for (k = 0; k < 6; k++)
+        {
+            Bal11 b = new Bal11();
+            z = (k + R11()) / 6; b.z = z; b.x = R11() * 1.2 - 0.1; b.c = k % BLC.Length; b.burn = 0; b.vy = 0;
+            r0 = Math.Max(2, Rd((2 + z * 5) * bl_sz)); eh = Rd(r0 * 2.2); b.hw = new int[eh];
+            for (i = 0; i < eh; i++) { uu = i / (double)eh; b.hw[i] = Math.Max(1, Rd(uu < 0.6 ? r0 * Math.Sqrt(1 - Math.Pow((0.6 - uu) / 0.6, 2)) : r0 * (1 - (uu - 0.6) / 0.4 * 0.72))); }
+            b.r0 = r0; b.eh = eh; b.cy = H * (z < 0.5 ? 0.08 + R11() * 0.18 : 0.26 + R11() * 0.2); b.y = b.cy + (R11() - 0.5) * 6;
+            bl_bl.Add(b);
+        }
+        for (k = 0; k < 3; k++) { Mist11 m = new Mist11(); m.x = R11(); m.y = BLMY[k]; m.w = Math.Max(10, Rd((20 + R11i(24)) * bl_sz)); m.sp = 0.5 + R11(); bl_mist[k] = m; }
+    }
+    void DrawBalloons(double dt)
+    {
+        if (blW != W || blH != H) BlInit();
+        double a = Math.Min(1, B * 2.2), sz = bl_sz, al, fl; int n, k, i, w, X, Y, bs, m, ey, bh; Bal11 b; Mist11 o; double[][] bc;
+        for (n = 0; n < bl_bl.Count; n++)
+        {
+            b = bl_bl[n];
+            if (b.burn > 0) { b.burn -= dt * SP; b.vy -= dt * SP * 2.6 * sz; }
+            else { b.vy += dt * SP * 0.9 * sz; if ((b.y > b.cy + 2 && b.vy > 0) || R11() < dt * SP * 0.03) b.burn = 0.8 + R11() * 1.8; }
+            b.vy = Math.Max(-3.5 * sz, Math.Min(2.2 * sz, b.vy)); b.y += b.vy * dt * SP;
+            b.x += dt * SP * (0.004 + S.wind / 100 * 0.03) * (0.35 + 0.65 * b.z);
+            if (b.x > 1.12) b.x -= 1.24; else if (b.x < -0.12) b.x += 1.24;
+            X = Rd(b.x * W); Y = Rd(b.y); al = a * (0.5 + 0.5 * b.z); bs = Math.Max(1, Rd(b.r0 * 0.5));
+            fl = b.burn > 0 ? 0.6 + 0.4 * Math.Sin(T * 40 + n) : 0;
+            bc = BLCOL[b.c];
+            for (k = 0; k < 6; k++)                  /* the envelope: two colours in bands, each lit on the left and shaded on the right */
+            {
+                Col(bc[k], al);
+                for (i = 0; i < b.eh; i++)
+                {
+                    if (((i / bs) & 1) != (k & 1)) continue;
+                    w = b.hw[i];
+                    if (k < 2) Rect(X - w, Y + i, w * 2 + 1, 1); else if (k < 4) Rect(X - w, Y + i, Math.Max(1, Rd(w * 0.55)), 1); else Rect(X + w + 1 - Math.Max(1, Rd(w * 0.45)), Y + i, Math.Max(1, Rd(w * 0.45)), 1);
+                }
+            }
+            m = Math.Max(1, Rd(b.r0 * 0.28)); ey = Y + b.eh; bh = Math.Max(2, Rd(b.r0 * 0.45));
+            Col(60, 50, 44, al); Rect(X - m, ey, 1, bh); Rect(X + m, ey, 1, bh);                              /* ropes and the basket */
+            Col(120, 76, 44, al); Rect(X - m, ey + bh, m * 2 + 1, Math.Max(1, Rd(bh * 0.8)));
+            if (fl > 0)                              /* the burner: a flame, and the mouth of the balloon glowing */
+            {
+                Col(254, 128, 25, al * 0.3 * fl); Rect(X - b.hw[b.eh - 1] - 1, ey - 3, b.hw[b.eh - 1] * 2 + 3, 4);
+                Col(250, 214, 100, al * fl); Rect(X, ey, 1, Math.Max(1, bh - 1));
+            }
+        }
+        for (k = 0; k < 3; k++)
+        {
+            ra11[0] = a; ra11[1] = a; RunsDraw(bl_hl[k], BLHC[k]);
+            if (k == 1) { Col(24, 36, 36, a); for (n = 0; n < bl_trees.Count; n += 2) { Rect(bl_trees[n] - 1, bl_trees[n + 1] - 3, 3, 2); Rect(bl_trees[n], bl_trees[n + 1] - 4, 1, 4); } }
+            o = bl_mist[k]; o.x += dt * SP * (0.003 + S.wind / 100 * 0.02) * o.sp;                       /* a band of mist in each valley */
+            if (o.x > 1.2) o.x -= 1.4; else if (o.x < -0.2) o.x += 1.4;
+            Col(213, 196, 180, a * 0.16); X = Rd(o.x * W); Y = Rd(o.y * H);
+            Rect(X + 3, Y - 1, o.w - 6, 1); Rect(X, Y, o.w, 2); Rect(X + 2, Y + 2, o.w - 4, 1);
+        }
+    }
+
+    /* desert dunes under the night sky: a camel caravan with a lantern walks the middle ridge, sand blows off the crests with
+       the wind (a lot more when it is strong), and now and then a sandstorm sweeps through */
+    static readonly string[] CAMEL0 = { ".........xxx", "...xx....xx.", "..xxxx...x..", ".xxxxxx.xx..", ".xxxxxxxxx..", "x.xxxxxxx...", "..xxxxxxx..." };
+    static readonly string[] CAMEL1 = { "..x..x.x..x.", ".x...x.x...x" }, CAMEL2 = { "...xx...xx..", "...xx...xx.." };
+    static readonly int[] CAMB = Spr11(CAMEL0), CAML1 = Spr11(CAMEL1), CAML2 = Spr11(CAMEL2);
+    static readonly double[][][] DNC = {
+        new[] { C(50, 42, 56), C(80, 66, 72), C(112, 92, 88) }, new[] { C(58, 44, 50), C(100, 76, 66), C(144, 112, 88) }, new[] { C(66, 46, 42), C(120, 88, 66), C(170, 128, 92) } };
+    static readonly double[][] DNSPEC = { new[] { 0.72, 0.1, 1.2 }, new[] { 0.81, 0.11, 1.9 }, new[] { 0.93, 0.09, 2.8 } };
+    sealed class Sand11 { public bool on; public double x, y, vx, vy, t, life = 1; public int l = 1; }
+    sealed class Streak11 { public double x, y, v; public int w; }
+    static double Dune11(double u)                   /* a wind-shaped dune: a long gentle rise, a crest, a short steep fall */
+    {
+        u -= Math.Floor(u);
+        if (u < 0.72) { u /= 0.72; return u * u * (3 - 2 * u); }
+        return 1 - (u - 0.72) / 0.28;
+    }
+    int dnW = -1, dnH = -1, dn_fs, dn_sI; double dn_sAcc, dn_st = -1, dn_dur = 1, dn_next, dn_cx0; int[][] dn_top = new int[3][], dn_rr = new int[3][]; int[] dn_cr = new int[1];
+    Sand11[] dn_sa = new Sand11[70]; Streak11[] dn_sk = new Streak11[50];
+    void DnInit()
+    {
+        dnW = W; dnH = H; dn_fs = H >= 180 ? 2 : 1; dn_sI = 0; dn_sAcc = 0; dn_st = -1; dn_dur = 1; dn_next = 14 + R11() * 10; dn_cx0 = W * 0.25;
+        int l, x, k; double p, u; int[] top, lit; List<int> cr = new List<int>();
+        for (l = 0; l < 3; l++)
+        {
+            p = R11(); top = new int[W]; lit = new int[W];
+            for (x = 0; x < W; x++)                  /* every dune its own height; which side is lit comes from where we are on the dune */
+            {
+                u = x / (double)W * DNSPEC[l][2] + p;
+                top[x] = Rd(H * (DNSPEC[l][0] - DNSPEC[l][1] * Dune11(u) * (0.7 + 0.3 * Math.Sin(u * 2.3 + p * 9))));
+                lit[x] = u - Math.Floor(u) < 0.72 ? 1 : 0;
+            }
+            dn_top[l] = top; dn_rr[l] = Runs11(top, lit, 1, 3, H);
+            if (l != 0) for (x = 4; x < W - 4; x++) if (top[x] <= top[x - 1] && top[x] < top[x + 1] && top[x] < top[x - 4] && top[x] < top[x + 4]) { cr.Add(x); cr.Add(top[x]); cr.Add(l); }
+        }
+        dn_cr = cr.ToArray();
+        for (k = 0; k < 70; k++) dn_sa[k] = new Sand11();
+        for (k = 0; k < 50; k++) { Streak11 s = new Streak11(); s.x = R11() * W; s.y = H * (0.3 + R11() * 0.68); s.w = 2 + R11i(6); s.v = 50 + R11() * 70; dn_sk[k] = s; }
+    }
+    void DrawDunes(double dt)
+    {
+        if (dnW != W || dnH != H) DnInit();
+        double a = Math.Min(1, B * 2.2), gust = Math.Abs(S.wind) / 50, e = 0, kk; int fs = dn_fs, dir = S.wind < 0 ? -1 : 1, l, n, k, x, y; Sand11 o;
+        if (dn_st < 0) { dn_next -= dt * SP * (1 + gust * 2); if (dn_next <= 0) { dn_st = 0; dn_dur = 7 + R11() * 5; } }      /* the storm swells and dies down */
+        else { dn_st += dt * SP; if (dn_st > dn_dur) { dn_st = -1; dn_next = 30 + R11() * 25; } else e = Math.Sin(Math.PI * dn_st / dn_dur); }
+        e = Math.Max(e, (gust - 0.6) * 1.5);         /* a strong wind keeps some sand in the air all the time */
+        for (l = 0; l < 3; l++)
+        {
+            ra11[0] = a; ra11[1] = a; ra11[2] = a; RunsDraw(dn_rr[l], DNC[l]);
+            if (l != 1) continue;
+            /* the caravan walks the middle ridge: five camels, a rider on the first one, and his lantern */
+            int[] top = dn_top[1]; int gap = 14 * fs, fr = (int)Math.Floor(T * 2.2) % 2, lx = -99, ly = 0, ft = 0;
+            dn_cx0 += dt * SP * 4 * fs;
+            if (dn_cx0 - 5 * gap > W + 4) dn_cx0 = -12 * fs - R11() * 40;
+            Col(30, 22, 28, Math.Min(1, a * 1.3));
+            for (n = 0; n < 5; n++)
+            {
+                x = Rd(dn_cx0 - n * gap); if (x < -12 * fs || x >= W) continue;
+                k = top[Math.Max(0, Math.Min(W - 1, x + 6 * fs))]; y = k - 9 * fs + 1;
+                SprDraw(CAMB, x, y, fs); SprDraw(((fr + n) & 1) != 0 ? CAML2 : CAML1, x, y + 7 * fs, fs);
+                if (n == 0) { Rect(x + 3 * fs, y - fs, 2 * fs, 2 * fs); Rect(x + 4 * fs, y - 2 * fs, fs, fs); lx = x + 11 * fs; ly = y + 3 * fs + Rd(Math.Sin(T * 3)); ft = k; }
+            }
+            if (lx > -99)
+            {
+                kk = 0.8 + 0.2 * Math.Sin(T * 9);
+                Col(250, 180, 70, a * 0.1 * kk); Rect(lx - 2 * fs, ly - 2 * fs, 5 * fs, 5 * fs); Rect(lx - 4 * fs, ft, 9 * fs, fs);
+                Col(250, 180, 70, a * 0.18 * kk); Rect(lx - fs, ly - fs, 3 * fs, 3 * fs);
+                Col(252, 214, 120, a); Rect(lx, ly, fs, fs);
+            }
+        }
+        dn_sAcc += dt * SP * (2 + gust * 14 + e * 30);          /* sand blown off the crests */
+        while (dn_sAcc >= 1)
+        {
+            dn_sAcc -= 1; if (dn_cr.Length == 0) break;
+            k = R11i(dn_cr.Length / 3) * 3; o = dn_sa[dn_sI]; dn_sI = (dn_sI + 1) % dn_sa.Length;
+            o.on = true; o.x = dn_cr[k]; o.y = dn_cr[k + 1]; o.l = dn_cr[k + 2]; o.vx = dir * (5 + R11() * 9 + gust * 20); o.vy = -(1 + R11() * 3); o.t = 0; o.life = 1.2 + R11() * 1.8;
+        }
+        for (n = 0; n < dn_sa.Length; n++)
+        {
+            o = dn_sa[n]; if (!o.on) continue;
+            o.t += dt * SP; if (o.t > o.life) { o.on = false; continue; }
+            o.vy += dt * SP * 3; o.x += o.vx * dt * SP; o.y += o.vy * dt * SP;
+            Col(DNC[o.l][2], a * 0.7 * (1 - o.t / o.life)); R(o.x, o.y, 1, 1);
+        }
+        if (e > 0)                                   /* the storm: a haze over the land and streaks of sand racing past */
+        {
+            Col(150, 112, 78, a * 0.16 * e); R(0, Rd(H * 0.3), W, H);
+            Col(200, 160, 116, a * 0.45 * e);
+            k = Rd(dn_sk.Length * Math.Min(1, e));
+            for (n = 0; n < k; n++) { Streak11 q = dn_sk[n]; q.x += dir * q.v * dt * SP * (0.6 + gust); if (q.x > W + 8) q.x -= W + 16; else if (q.x < -8) q.x += W + 16; R(q.x, q.y, q.w, 1); }
+        }
+    }
+
+    /* synth sunset: a striped sun sinking behind a neon grid that rolls towards you, purple ranges with glowing rims, a palm on
+       each side swaying in the wind; now and then a spark runs down one of the grid lines */
+    static readonly double[][] PALM11 = { new[] { -2.95, 1 }, new[] { -2.45, 1 }, new[] { -1.95, 0.75 }, new[] { -1.25, 0.75 }, new[] { -0.7, 1 }, new[] { -0.2, 1 } };   /* frond directions (radians) and lengths */
+    static readonly double[][] SYMT = { C(30, 12, 54), C(255, 90, 210) };
+    sealed class Star11 { public int x, y; public double p; }
+    int syW = -1, syH = -1, sy_yH, sy_sr, sy_gk; double sy_gt = -1, sy_next = 1.5; int[] sy_mt = new int[1]; Star11[] sy_st = new Star11[26];
+    void SyInit()
+    {
+        syW = W; syH = H;
+        int yH = Rd(H * 0.6), x, k; double p1 = R11(), p2 = R11(), u, d; int[] top = new int[W];
+        sy_yH = yH; sy_sr = Math.Max(6, Rd(H * 0.21)); sy_gk = 0; sy_gt = -1; sy_next = 1.5;
+        for (x = 0; x < W; x++) { u = x / (double)W; d = Clamp((Math.Abs(u - 0.5) - 0.1) / 0.3); top[x] = Rd(yH - H * 0.25 * d * (0.35 + 0.65 * d) * (Tri(u * 3.1 + p1) * 0.7 + Tri(u * 7.7 + p2) * 0.3)); }
+        sy_mt = Runs11(top, null, 0, 2, yH - 1);
+        for (k = 0; k < 26; k++) { Star11 s = new Star11(); s.x = R11i(W); s.y = R11i(Math.Max(1, Rd(H * 0.42))); s.p = R11() * 6.28; sy_st[k] = s; }
+    }
+    void SyPalm(int px, int side)
+    {
+        int th = Rd(H * 0.4), i, j, L, f; double sw = S.wind / 50 * 2 + Math.Sin(T * 0.9 + px) * 0.7, x, tx, ty, an, c, s;
+        for (i = 0; i < th; i++) { x = px + side * Math.Sin(i / (double)th * 1.3) * th * 0.14 + sw * (i / (double)th) * (i / (double)th) * 2; R(x, H - i, i < th * 0.3 ? 3 : 2, 1); }
+        tx = px + side * Math.Sin(1.3) * th * 0.14 + sw * 2; ty = H - th;
+        for (f = 0; f < PALM11.Length; f++)
+        {
+            an = PALM11[f][0] + sw * 0.06; c = Math.Cos(an); s = Math.Sin(an); L = Math.Max(3, Rd(th * 0.42 * PALM11[f][1]));
+            for (j = 1; j <= L; j++) R(tx + c * j, ty + s * j + (j / (double)L) * (j / (double)L) * L * 0.6, j < L * 0.7 ? 2 : 1, 1);
+        }
+    }
+    void DrawSynth(double dt)
+    {
+        if (syW != W || syH != H) SyInit();
+        double a = Math.Min(1, B * 2.2), q, sd, xd, tm; int yH = sy_yH, sr = sy_sr, scx = Rd(W / 2.0), scy = yH - Rd(sr * 0.25), gh = H - yH, n, k, y, dy, hw, iq, per, si, sp, K, x0, y0, q0; Star11 o;
+        for (n = 0; n < sy_st.Length; n++) { o = sy_st[n]; q = Math.Sin(T * 1.1 + o.p); if (q > -0.3) { Col(235, 219, 230, a * (0.25 + 0.35 * q)); R(o.x, o.y, 1, 1); } }
+        Col(255, 80, 170, a * 0.07);                                                  /* a soft glow round the sun */
+        for (y = scy - sr - 4; y < yH; y++) { dy = y - scy; iq = (sr + 4) * (sr + 4) - dy * dy; if (iq <= 0) continue; hw = Rd(Math.Sqrt(iq)); R(scx - hw, y, hw * 2 + 1, 1); }
+        per = Math.Max(5, Rd(sr * 0.32));
+        for (y = scy - sr; y < yH; y++)              /* the sun, yellow to pink, cut into bands near the bottom that slide down */
+        {
+            dy = y - scy; iq = sr * sr - dy * dy; if (iq < 0) continue;
+            si = y - (scy - Rd(sr * 0.2));
+            if (si > 0 && ((si - (int)Math.Floor(T * 3)) % per + per) % per < 1 + (int)Math.Floor(si * 2.6 / sr)) continue;
+            hw = Rd(Math.Sqrt(iq)); tm = Clamp((y - scy + sr) / (sr * 1.7));
+            Col(Rd(255 + (255 - 255) * tm), Rd(222 + (64 - 222) * tm), Rd(110 + (150 - 110) * tm), a * 0.75); R(scx - hw, y, hw * 2 + 1, 1);
+        }
+        ra11[0] = a; ra11[1] = a * (0.75 + 0.25 * Math.Sin(T * 2)); RunsDraw(sy_mt, SYMT);
+        Col(14, 6, 30, Math.Min(1, a * 1.2)); R(0, yH, W, gh + 1);                    /* the floor, the sun in it, the horizon */
+        Col(255, 120, 160, a * 0.16);
+        for (k = 1; k < Math.Min(gh, 14); k += 2) { hw = Rd(sr * 0.8 * (1 - k / 16.0) + Math.Sin(T * 3 + k)); R(scx - hw, yH + k, hw * 2 + 1, 1); }
+        Col(255, 120, 220, a); R(0, yH, W, 1);
+        q = (T * 0.9) % 1;                           /* the grid: lines across come closer and spread out ... */
+        for (k = 1; k < 15; k++)
+        {
+            sd = k - q; if (sd < 1) continue;
+            y = yH + Rd((gh + 2) / sd); if (y >= H || y <= yH + 1) continue;
+            Col(255, 70, 200, a * Math.Min(0.6, 0.1 + 0.5 / sd)); R(0, y, W, 1);
+        }
+        Col(255, 70, 200, a * 0.32);                 /* ... and lines going away meet in the middle of the horizon */
+        sp = Math.Max(6, Rd(W * 0.1)); K = (int)Math.Ceiling(W / (double)sp);
+        for (k = -K; k <= K; k++)
+        {
+            sd = (double)(k * sp) / gh; x0 = 0; y0 = 0;
+            for (y = yH + 1; y < H; y++)
+            {
+                xd = scx + sd * (y - yH);
+                if (xd < -1 || xd > W + 1) break;
+                if (sd > 1 || sd < -1) { R(sd > 0 ? xd - sd : xd, y, (int)Math.Ceiling(Math.Abs(sd)), 1); continue; }
+                q0 = Rd(xd);
+                if (y0 == 0 || q0 != x0) { if (y0 != 0) R(x0, y0, 1, y - y0); x0 = q0; y0 = y; }
+            }
+            if (y0 != 0 && sd <= 1 && sd >= -1) R(x0, y0, 1, y - y0);
+        }
+        if (sy_gt < 0) { sy_next -= dt * SP; if (sy_next <= 0) { sy_gt = 0; sy_gk = R11i(7) - 3; } }       /* a spark racing down one line */
+        else
+        {
+            sy_gt += dt * SP * 0.8;
+            if (sy_gt >= 1) { sy_gt = -1; sy_next = 2 + R11() * 4; }
+            else for (n = 0; n < 4; n++) { q = sy_gt - n * 0.035; if (q <= 0) break; y = yH + 1 + Rd(q * q * (gh - 2)); xd = scx + (double)(sy_gk * sp) / gh * (y - yH); Col(255, 240, 250, a * (1 - n * 0.25)); R(xd - (n != 0 ? 0 : 1), y, n != 0 ? 1 : 3, 1); }
+        }
+        Col(12, 4, 22, Math.Min(1, a * 1.4)); SyPalm(Rd(W * 0.07), 1); SyPalm(Rd(W * 0.93), -1);
+    }
+
+    /* koi pond, seen from above: koi glide round the edge of the pond under lily pads and a lotus, their bodies swinging; now and
+       then one darts or comes up to the surface (a ring of ripples), a dragonfly visits the pads; rain on the pond makes rings everywhere */
+    static readonly double[][] KCOL = { C(236, 230, 218), C(240, 112, 40), C(205, 48, 32), C(34, 30, 30), C(242, 190, 70) };
+    static readonly double[][] KFIN = MakeKfin();    /* mix(colour, [20, 60, 70], 0.3), rounded the way the page's rgb() rounds it */
+    static double[][] MakeKfin()
+    {
+        var o = new double[KCOL.Length][];
+        for (int i = 0; i < KCOL.Length; i++) { double[] m = Mix(KCOL[i], C(20, 60, 70), 0.3); o[i] = C(Rd(m[0]), Rd(m[1]), Rd(m[2])); }
+        return o;
+    }
+    static readonly int[][] KPAT = { new[] { 0, 1, 1, 0, 0, 2, 0, 0, 0, 0 }, new[] { 1, 1, 0, 0, 1, 1, 1, 0, 0, 1 }, new[] { 0, 3, 0, 2, 2, 0, 3, 0, 0, 0 }, new[] { 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 }, new[] { 0, 0, 2, 2, 0, 0, 0, 1, 0, 0 }, new[] { 3, 3, 1, 3, 3, 1, 3, 3, 3, 3 } };
+    static readonly int[] KW = { 2, 3, 3, 3, 3, 2, 2, 2, 1, 1 };
+    static readonly double[][] PADS11 = { new[] { 0.05, 0.84, 1.2 }, new[] { 0.14, 0.94, 0.9 }, new[] { 0.03, 0.62, 0.8 }, new[] { 0.24, 0.97, 0.65 }, new[] { 0.93, 0.1, 1.1 }, new[] { 0.84, 0.05, 0.8 }, new[] { 0.97, 0.27, 0.75 }, new[] { 0.91, 0.9, 1 }, new[] { 0.98, 0.72, 0.7 }, new[] { 0.4, 0.03, 0.6 } };
+    sealed class Fish11 { public double s, ax, ay, w1, w2, v, dart, z, kiss; public int d; public int[] pat; public double[] px = new double[10], py = new double[10]; }
+    sealed class Pad11 { public int x, y, r; public int[] rows; public double p; public bool lotus; }
+    sealed class Rip11 { public bool on; public double x, y, t; }
+    int koW = -1, koH = -1, ko_rI; double ko_sz, ko_rAcc, ko_flyNext; Fish11[] ko_fish = new Fish11[6]; Pad11[] ko_pads = new Pad11[10]; Rip11[] ko_rip = new Rip11[16]; Dot11[] ko_gl = new Dot11[16];
+    int[] ko_peb = new int[56]; double[] ko_cs = new double[64];
+    bool fly_on; double fly_x, fly_y, fly_tx, fly_ty, fly_h; int fly_hops, fly_m;
+    void KoInit()
+    {
+        koW = W; koH = H; ko_sz = Math.Max(0.6, Math.Min(1.8, H / 100.0)); ko_rI = 0; ko_rAcc = 0;
+        fly_on = false; fly_x = 0; fly_y = 0; fly_tx = 0; fly_ty = 0; fly_h = 0; fly_hops = 0; fly_m = 0; ko_flyNext = 6 + R11() * 8;
+        int n, k, dy, hw, cut, nd, r; double[] p; List<int> rows;
+        for (k = 0; k < 32; k++) { ko_cs[k * 2] = Math.Cos(k / 32.0 * 6.2832); ko_cs[k * 2 + 1] = Math.Sin(k / 32.0 * 6.2832); }
+        for (n = 0; n < 6; n++)
+        {
+            Fish11 f = new Fish11();
+            f.s = R11() * 6.28; f.d = n % 2 != 0 ? 1 : -1; f.ax = 0.33 + R11() * 0.11; f.ay = 0.3 + R11() * 0.1; f.w1 = R11() * 6.28; f.w2 = R11() * 6.28; f.v = 8 + R11() * 6; f.dart = 0;
+            f.z = 0.8 + R11() * 0.5; f.pat = KPAT[n]; f.kiss = 3 + R11() * 9;
+            ko_fish[n] = f;
+        }
+        for (n = 0; n < PADS11.Length; n++)
+        {
+            p = PADS11[n]; r = Math.Max(2, Rd(4.2 * p[2] * ko_sz)); rows = new List<int>(); nd = R11() < 0.5 ? 1 : -1;
+            for (dy = -r; dy <= r; dy++)             /* a round pad with a slice cut out of one side */
+            {
+                hw = Rd(Math.Sqrt(r * r - dy * dy)); cut = Math.Min(hw, Rd(Math.Abs(dy) / 0.45));
+                rows.Add(nd > 0 ? -hw : -cut); rows.Add(dy); rows.Add(hw + cut + 1);
+            }
+            Pad11 pd = new Pad11(); pd.x = Rd(p[0] * W); pd.y = Rd(p[1] * H); pd.r = r; pd.rows = rows.ToArray(); pd.p = R11() * 6.28; pd.lotus = n == 0 || n == 4 || n == 7;
+            ko_pads[n] = pd;
+        }
+        for (k = 0; k < 16; k++) ko_rip[k] = new Rip11();
+        for (k = 0; k < 16; k++) { Dot11 g = new Dot11(); g.x = R11(); g.y = R11(); g.p = R11() * 6.28; ko_gl[k] = g; }
+        for (k = 0; k < 28; k++) { ko_peb[k * 2] = R11i(W); ko_peb[k * 2 + 1] = R11i(H); }
+    }
+    void KoRip(double x, double y) { Rip11 o = ko_rip[ko_rI]; ko_rI = (ko_rI + 1) % ko_rip.Length; o.on = true; o.x = x; o.y = y; o.t = 0; }
+    void KoHop() { Pad11 p = ko_pads[R11i(ko_pads.Length)]; fly_tx = p.x + R11i(5) - 2; fly_ty = p.y - p.r - 2; fly_m = 0; }       /* the dragonfly picks a pad to hover over */
+    void DrawKoi(double dt)
+    {
+        if (koW != W || koH != H) KoInit();
+        double a = Math.Min(1, B * 2.2), sz = ko_sz, ds, rav, dx, dy, ln, wf, rr; bool wet = S.weather == "rain" || S.weather == "thunder"; int n, k, i, w, c, x, y, pts; Fish11 f; Rip11 o; Pad11 pd;
+        Col(6, 34, 42, B * 0.55); Rect(0, 0, W, H);
+        Col(24, 58, 60, a * 0.45); for (n = 0; n < ko_peb.Length; n += 2) R(ko_peb[n], ko_peb[n + 1], 2, 1);
+        Col(150, 200, 190, a * 0.3);
+        for (n = 0; n < ko_gl.Length; n++) { Dot11 g = ko_gl[n]; if (Math.Sin(T * 0.8 + g.p) > 0.6) R(g.x * W + Math.Sin(T * 0.3 + g.p) * 3, g.y * H, 2, 1); }
+        for (n = 0; n < ko_fish.Length; n++)         /* where every fish is: its head on a wobbly loop round the pond, the body following the same loop */
+        {
+            f = ko_fish[n]; rav = (W * f.ax + H * f.ay) / 2;
+            if (f.dart > 0) f.dart -= dt * SP; else if (R11() < dt * SP * 0.06) f.dart = 0.7;
+            f.s += f.d * dt * SP * f.v * sz * (f.dart > 0 ? 3 : 1) / rav;
+            ds = 1.25 * sz * f.z / rav;
+            for (i = 0; i < 10; i++)
+            {
+                double si = f.s - f.d * i * ds;
+                f.px[i] = W * (0.5 + f.ax * Math.Cos(si) + 0.05 * Math.Cos(2 * si + f.w1));
+                f.py[i] = H * (0.5 + f.ay * Math.Sin(si) + 0.05 * Math.Sin(3 * si + f.w2));
+            }
+            for (i = 1; i < 10; i++)                 /* the body swings from side to side, more towards the tail */
+            {
+                dx = f.px[i - 1] - f.px[i]; dy = f.py[i - 1] - f.py[i]; ln = Math.Sqrt(dx * dx + dy * dy); if (ln == 0 || double.IsNaN(ln)) ln = 1;
+                wf = Math.Sin(T * 6 - i * 0.7) * 0.12 * i * sz * (f.dart > 0 ? 1.6 : 1);
+                f.px[i] -= dy / ln * wf; f.py[i] += dx / ln * wf;
+            }
+            f.kiss -= dt * SP; if (f.kiss <= 0) { f.kiss = 4 + R11() * 9; KoRip(f.px[0], f.py[0]); }
+        }
+        Col(2, 14, 18, a * 0.4);                     /* their shadows on the bottom */
+        for (n = 0; n < ko_fish.Length; n++) { f = ko_fish[n]; for (i = 0; i < 10; i++) { w = Math.Max(1, Rd(KW[i] * sz * f.z * 0.7)); R(f.px[i] - (w >> 1) + 2, f.py[i] - (w >> 1) + 3, w, w); } }
+        for (n = 0; n < ko_fish.Length; n++)
+        {
+            f = ko_fish[n]; c = -1;
+            for (i = 9; i >= 0; i--) { w = Math.Max(1, Rd(KW[i] * sz * f.z * 0.7)); if (f.pat[i] != c) { c = f.pat[i]; Col(KCOL[c], a * 0.95); } R(f.px[i] - (w >> 1), f.py[i] - (w >> 1), w, w); }
+            dx = f.px[8] - f.px[9]; dy = f.py[8] - f.py[9]; ln = Math.Sqrt(dx * dx + dy * dy); if (ln == 0 || double.IsNaN(ln)) ln = 1; dx /= ln; dy /= ln;
+            double tw = Math.Sin(T * 7 + n) * 1.2, tx = f.px[9] - dx * 1.5, ty = f.py[9] - dy * 1.5;
+            Col(KFIN[f.pat[9]], a * 0.75);           /* the tail fin, waving */
+            R(tx - dy * (1 + tw) - dx, ty + dx * (1 + tw) - dy, 1, 1); R(tx + dy * (1 - tw) - dx, ty - dx * (1 - tw) - dy, 1, 1);
+            dx = f.px[1] - f.px[3]; dy = f.py[1] - f.py[3]; ln = Math.Sqrt(dx * dx + dy * dy); if (ln == 0 || double.IsNaN(ln)) ln = 1; dx /= ln; dy /= ln; wf = Math.Max(1, Rd(3 * sz * f.z * 0.7)) * 0.5 + 0.8;
+            Col(236, 230, 218, a * 0.5); R(f.px[2] - dy * wf, f.py[2] + dx * wf, 1, 1); R(f.px[2] + dy * wf, f.py[2] - dx * wf, 1, 1);      /* the side fins */
+        }
+        if (wet) { ko_rAcc += dt * SP * 6; while (ko_rAcc >= 1) { ko_rAcc -= 1; double rx = R11() * W; double ry = R11() * H; KoRip(rx, ry); } }
+        for (n = 0; n < ko_rip.Length; n++)          /* rings of ripples, growing and fading */
+        {
+            o = ko_rip[n]; if (!o.on) continue;
+            o.t += dt * SP; if (o.t > 1.6) { o.on = false; continue; }
+            rr = 1 + o.t * 7 * sz; pts = Math.Min(32, 8 + Rd(rr * 1.6));
+            Col(170, 214, 205, a * 0.5 * (1 - o.t / 1.6));
+            for (k = 0; k < pts; k++) { i = ((k * 32) / pts) * 2; R(o.x + ko_cs[i] * rr, o.y + ko_cs[i + 1] * rr, 1, 1); }
+        }
+        for (k = 0; k < 3; k++)                      /* the lily pads, bobbing a little: the pad, a lit top edge, a dark bottom edge */
+        {
+            if (k == 0) Col(58, 104, 50, a); else if (k == 1) Col(104, 152, 70, a); else Col(34, 66, 36, a);
+            for (n = 0; n < ko_pads.Length; n++)
+            {
+                pd = ko_pads[n]; y = pd.y + Rd(Math.Sin(T * 0.4 + pd.p) * 0.6);
+                if (k == 0) for (i = 0; i < pd.rows.Length; i += 3) R(pd.x + pd.rows[i], y + pd.rows[i + 1], pd.rows[i + 2], 1);
+                else { i = k == 1 ? 0 : pd.rows.Length - 3; R(pd.x + pd.rows[i], y + pd.rows[i + 1], pd.rows[i + 2], 1); }
+            }
+        }
+        for (n = 0; n < ko_pads.Length; n++)         /* lotus flowers that open and close slowly */
+        {
+            pd = ko_pads[n]; if (!pd.lotus) continue;
+            x = pd.x - (pd.r >> 2); y = pd.y - (pd.r >> 2) + Rd(Math.Sin(T * 0.4 + pd.p) * 0.6); bool open = Math.Sin(T * 0.12 + pd.p) > -0.2;
+            Col(226, 140, 180, a); if (open) { R(x - 2, y - 1, 5, 3); R(x - 1, y - 2, 3, 5); } else { R(x - 1, y - 1, 3, 3); R(x, y - 2, 1, 1); }
+            Col(250, 206, 224, a); if (open) { R(x - 2, y - 1, 1, 1); R(x + 2, y - 1, 1, 1); R(x, y - 2, 1, 1); } else R(x, y - 1, 1, 1);
+            if (open) { Col(250, 200, 80, a); R(x, y, 1, 1); }
+        }
+        /* the dragonfly: darts from pad to pad, hovers, leaves */
+        if (!fly_on) { ko_flyNext -= dt * SP; if (ko_flyNext <= 0) { fly_on = true; fly_hops = 3 + R11i(4); fly_x = R11() < 0.5 ? -4 : W + 4; fly_y = H * (0.1 + R11() * 0.8); KoHop(); } }
+        if (fly_on)
+        {
+            if (fly_m == 1) { fly_h -= dt * SP; if (fly_h <= 0) { fly_hops--; if (fly_hops > 0) KoHop(); else { fly_tx = fly_x < W / 2.0 ? -8 : W + 8; fly_ty = fly_y - 10; fly_m = 2; } } }
+            else
+            {
+                dx = fly_tx - fly_x; dy = fly_ty - fly_y; ln = Math.Sqrt(dx * dx + dy * dy); double step = 70 * sz * dt * SP;
+                if (ln <= step) { fly_x = fly_tx; fly_y = fly_ty; if (fly_m == 2) { fly_on = false; ko_flyNext = 14 + R11() * 16; } else { fly_m = 1; fly_h = 0.6 + R11() * 1.4; } }
+                else { fly_x += dx / ln * step; fly_y += dy / ln * step; }
+            }
+            if (fly_on)
+            {
+                x = Rd(fly_x); y = Rd(fly_y + (fly_m == 1 ? Math.Sin(T * 9) * 0.6 : 0)); k = fly_tx >= fly_x ? 1 : -1;
+                Col(70, 190, 180, a); R(x - 2, y, 5, 1);
+                Col(30, 80, 90, a); R(x + 2 * k, y, 1, 1);
+                if (((long)Math.Floor(T * 40) & 1) != 0) { Col(210, 236, 244, a * 0.55); R(x - 1, y - 1, 3, 1); R(x - 1, y + 1, 3, 1); }
+            }
+        }
+    }
+
+    /* rainy window: the city out of focus behind wet glass (soft lights breathing, a traffic light, a car passing now and then),
+       drops gather on the glass, grow heavy and run down in jerks, swallowing the drops in their way and leaving a trail;
+       a mug steams on the sill. Much wetter while it rains */
+    static readonly double[][] PNC = { C(250, 180, 80), C(240, 90, 60), C(120, 200, 210), C(250, 236, 210), C(150, 220, 130), C(210, 120, 220) };
+    static readonly double[] PNGREEN = C(120, 230, 140), PNAMBER = C(250, 189, 47), PNRED = C(251, 73, 52), PNCARRED = C(250, 70, 50), PNCARWHITE = C(255, 240, 200);
+    sealed class Bokeh11 { public double x, y, p, sp; public int r, c; }
+    sealed class Drop11 { public bool on; public int x, y, s = 1; }
+    sealed class Run11 { public bool on; public double x, y, v, stop, acc; public double[] tx = new double[10], ty = new double[10]; public int ti, tn; }
+    int pnW = -1, pnH = -1, pn_fw, pn_sill, pn_dI, pn_mx, pn_tlx, pn_tly, pn_tlr; double pn_sz, pn_dAcc, pn_carNext; Bokeh11[] pn_bo = new Bokeh11[30]; Drop11[] pn_dr = new Drop11[160]; Run11[] pn_ru = new Run11[12];
+    bool car_on; double car_x, car_v; int car_y, car_d, car_c;
+    void PnInit()
+    {
+        pnW = W; pnH = H; pn_sz = Math.Max(0.6, Math.Min(1.8, H / 100.0)); pn_fw = Math.Max(3, Rd(W * 0.025)); pn_sill = Math.Max(4, Rd(H * 0.07)); pn_dI = 0; pn_dAcc = 0;
+        car_on = false; car_x = 0; car_y = 0; car_d = 1; car_v = 0; car_c = 0; pn_carNext = 1.5 + R11() * 3; pn_mx = Rd(W * 0.84);
+        int n; double y;
+        for (n = 0; n < 30; n++)
+        {
+            Bokeh11 b = new Bokeh11(); y = 0.4 + Math.Pow(R11(), 0.6) * 0.5; b.x = R11() * W; b.y = y * H; b.r = Math.Max(1, Rd((1.2 + R11() * 3.8) * pn_sz * (0.5 + y * 0.7))); b.c = R11i(PNC.Length); b.p = R11() * 6.28; b.sp = 0.2 + R11() * 0.6;
+            pn_bo[n] = b;
+        }
+        pn_tlx = Rd(W * 0.7); pn_tly = Rd(H * 0.52); pn_tlr = Math.Max(1, Rd(2.4 * pn_sz));
+        for (n = 0; n < 160; n++) pn_dr[n] = new Drop11();
+        for (n = 0; n < 12; n++) pn_ru[n] = new Run11();
+        for (n = 0; n < 60; n++) { double dx = pn_fw + 1 + R11() * (W - 2 * pn_fw - 3); double dy = R11() * (H - pn_sill - 2); PnDrop(dx, dy); }
+    }
+    void PnDrop(double x, double y) { Drop11 o = pn_dr[pn_dI]; pn_dI = (pn_dI + 1) % pn_dr.Length; o.on = true; o.x = Rd(x); o.y = Rd(y); o.s = R11() < 0.3 ? 2 : 1; }
+    void PnBokeh(double x, double y, int r, double[] c, double al)       /* a soft round light: two crossed blocks, brighter where they overlap */
+    {
+        Col(c, al); R(x - r, y - r + 1, r * 2 + 1, r * 2 - 1); R(x - r + 1, y - r, r * 2 - 1, r * 2 + 1);
+        if (r > 2) R(x - (r >> 1), y - (r >> 1), (r >> 1) * 2 + 1, (r >> 1) * 2 + 1);
+    }
+    void DrawPane(double dt)
+    {
+        if (pnW != W || pnH != H) PnInit();
+        double a = Math.Min(1, B * 2.2), sz = pn_sz, q, qq; bool wet = S.weather == "rain" || S.weather == "thunder"; int fw = pn_fw, gy = H - pn_sill, n, k, i, x, mw, mh, my; double[] cc; Run11 o; Drop11 dd;
+        Col(12, 16, 26, B * 0.4); Rect(0, 0, W, H);
+        for (n = 0; n < pn_bo.Length; n++) { Bokeh11 b = pn_bo[n]; PnBokeh(b.x, b.y, b.r, PNC[b.c], a * (0.13 + 0.07 * Math.Sin(T * b.sp + b.p))); }
+        q = T % 16; PnBokeh(pn_tlx, pn_tly, pn_tlr, q < 7 ? PNGREEN : q < 9 ? PNAMBER : PNRED, a * 0.3);
+        /* a car down the street: two soft headlights one way, two red tail lights the other */
+        if (!car_on) { pn_carNext -= dt * SP; if (pn_carNext <= 0) { car_on = true; car_d = R11() < 0.5 ? 1 : -1; car_c = car_d > 0 ? 0 : 1; car_x = car_d > 0 ? -24 : W + 24; car_y = Rd(H * (0.8 + R11() * 0.07)); car_v = (30 + R11() * 25) * sz; } }
+        else
+        {
+            car_x += car_d * car_v * dt * SP; if (car_x < -30 || car_x > W + 30) { car_on = false; pn_carNext = 4 + R11() * 7; }
+            cc = car_c != 0 ? PNCARRED : PNCARWHITE; k = Math.Max(2, Rd(3.2 * sz)); i = Rd(7 * sz);
+            Col(cc, a * 0.08); R(car_x - 14, car_y, i + 28, 1);
+            PnBokeh(car_x, car_y, k, cc, a * 0.28); PnBokeh(car_x + i, car_y, k, cc, a * 0.28);
+        }
+        pn_dAcc += dt * SP * (wet ? 26 : 5);         /* new drops land on the glass */
+        while (pn_dAcc >= 1) { pn_dAcc -= 1; double dx = fw + 1 + R11() * (W - 2 * fw - 3); double dy = R11() * (gy - 2); PnDrop(dx, dy); }
+        if (R11() < dt * SP * (wet ? 1.4 : 0.4))     /* one grows heavy and starts to run */
+        {
+            for (k = 0; k < pn_ru.Length; k++) if (!pn_ru[k].on) break;
+            dd = pn_dr[R11i(pn_dr.Length)];
+            if (k < pn_ru.Length && dd.on && dd.y < gy * 0.7) { dd.on = false; o = pn_ru[k]; o.on = true; o.x = dd.x; o.y = dd.y; o.v = (12 + R11() * 22) * sz; o.stop = 0; o.acc = 0; o.tn = 0; o.ti = 0; }
+        }
+        for (n = 0; n < pn_ru.Length; n++)
+        {
+            o = pn_ru[n]; if (!o.on) continue;
+            if (o.stop > 0) o.stop -= dt * SP;
+            else
+            {
+                qq = o.v * dt * SP; o.y += qq; o.x += S.wind * 0.004 * qq; o.acc += qq;
+                if (R11() < dt * SP * 1.1) o.stop = 0.1 + R11() * 0.5;
+                if (R11() < dt * SP * 1.5) o.x += R11() < 0.5 ? -1 : 1;
+                if (o.acc >= 2) { o.acc -= 2; o.tx[o.ti] = o.x; o.ty[o.ti] = o.y; o.ti = (o.ti + 1) % 10; if (o.tn < 10) o.tn++; if (R11() < 0.12) PnDrop(o.x, o.y - 2); }
+                for (k = 0; k < pn_dr.Length; k++) { dd = pn_dr[k]; if (dd.on && Math.Abs(dd.x - o.x) <= 1 && dd.y - o.y <= 2 && dd.y - o.y >= -1) { dd.on = false; o.v += 1.5 * sz; } }
+            }
+            if (o.y >= gy - 1 || o.x < fw || o.x > W - fw - 2) o.on = false;
+        }
+        Col(170, 190, 200, a * 0.45);                /* the drops sitting on the glass, the bigger ones with a highlight */
+        for (n = 0; n < pn_dr.Length; n++) { dd = pn_dr[n]; if (dd.on) R(dd.x, dd.y, dd.s, dd.s); }
+        Col(240, 248, 255, a * 0.8);
+        for (n = 0; n < pn_dr.Length; n++) { dd = pn_dr[n]; if (dd.on && dd.s == 2) R(dd.x, dd.y, 1, 1); }
+        for (n = 0; n < pn_ru.Length; n++)           /* the running drops and their trails */
+        {
+            o = pn_ru[n]; if (!o.on) continue;
+            for (k = 0; k < o.tn; k++) { i = (o.ti - 1 - k + 10) % 10; Col(160, 180, 192, a * 0.4 * (1 - k / 10.0)); R(o.tx[i], o.ty[i] - 1, 1, 2); }
+        }
+        Col(190, 206, 214, a * 0.7); for (n = 0; n < pn_ru.Length; n++) { o = pn_ru[n]; if (o.on) R(o.x, o.y - 1, 2, 3); }
+        Col(250, 252, 255, a * 0.9); for (n = 0; n < pn_ru.Length; n++) { o = pn_ru[n]; if (o.on) R(o.x, o.y, 1, 1); }
+        Col(200, 210, 220, a * 0.04); for (k = 1; k <= 3; k++) R(fw, gy - k * 3, W - 2 * fw, k * 3);       /* the glass fogs up a little near the sill */
+        Col(20, 18, 22, Math.Min(1, a * 1.4)); R(0, 0, fw, H); R(W - fw, 0, fw, H); R(0, gy, W, H - gy + 1);        /* the window frame */
+        Col(58, 52, 56, a); R(fw - 1, 0, 1, gy); R(W - fw, 0, 1, gy); R(0, gy, W, 1);
+        x = pn_mx; mw = Math.Max(4, Rd(5 * sz)); mh = Math.Max(3, Rd(4 * sz)); my = gy - mh;           /* a mug on the sill, steaming */
+        Col(150, 70, 60, a); R(x, my, mw, mh); R(x + mw, my + 1, 2, 1); R(x + mw + 1, my + 1, 1, Math.Max(1, mh - 2)); R(x + mw, my + mh - 2, 2, 1);
+        Col(200, 120, 100, a); R(x, my, mw, 1);
+        for (k = 0; k < 2; k++)
+        {
+            Col(220, 220, 225, a * (k != 0 ? 0.1 : 0.2));
+            for (i = k * 5; i < 5 + k * 5; i++) for (int j = 0; j < 2; j++) R(x + (mw >> 1) + Math.Sin(T * 1.3 - i * 0.55 + j * 2.1) * (0.5 + i * 0.25) * sz + (j != 0 ? 1 : -1), my - 2 - i * 1.6 * sz, 1, 1);
+        }
+    }
+
+    /* fireworks (an extra): rockets climb from behind the scene and burst into peonies, rings, golden willows and crackle that
+       winks out; every half minute or so a quick finale of five. Bursts drift with the wind */
+    static readonly double[][][] FWC = {
+        new[] { C(255, 96, 96), C(255, 214, 140) }, new[] { C(110, 190, 255), C(235, 248, 255) }, new[] { C(190, 120, 255), C(255, 170, 235) }, new[] { C(130, 236, 120), C(250, 244, 170) }, new[] { C(250, 186, 80), C(255, 236, 170) } };
+    sealed class Rk11 { public bool on; public double x, y, vx, vy; }
+    sealed class Bu11 { public bool on; public double t, life = 1; public int c, ty, n; public float[] x = new float[40], y = new float[40], vx = new float[40], vy = new float[40], k = new float[40]; }   /* float arrays: the page keeps these in Float32Arrays */
+    int fwW = -1, fwH = -1, fk_fq, fk_fc, fk_bI; double fk_next, fk_fin, fk_fl; Rk11[] fk_rk = new Rk11[6]; Bu11[] fk_bu = new Bu11[10];
+    void FwInit()
+    {
+        fwW = W; fwH = H; fk_next = 0.4; fk_fin = 16 + R11() * 10; fk_fq = 0; fk_fl = 0; fk_fc = 0; fk_bI = 0;
+        int n; for (n = 0; n < 6; n++) fk_rk[n] = new Rk11();
+        for (n = 0; n < 10; n++) fk_bu[n] = new Bu11();
+    }
+    void FwBurst(double x, double y)
+    {
+        Bu11 b = fk_bu[fk_bI]; int ty = R11i(4), n = ty == 1 ? 28 : ty == 2 ? 30 : 36, j; double s0 = H * (0.2 + R11() * 0.1), an, sp;
+        fk_bI = (fk_bI + 1) % fk_bu.Length;
+        b.on = true; b.t = 0; b.ty = ty; b.n = n; b.c = ty == 2 ? 4 : R11i(4); b.life = ty == 2 ? 2.8 + R11() * 0.6 : 1.5 + R11() * 0.5;
+        for (j = 0; j < n; j++)
+        {
+            an = j / (double)n * 6.2832 + R11() * 0.2; sp = ty == 1 ? s0 : s0 * (0.4 + R11() * 0.6);
+            b.x[j] = (float)x; b.y[j] = (float)y; b.vx[j] = (float)(Math.Cos(an) * sp); b.vy[j] = (float)(Math.Sin(an) * sp); b.k[j] = (float)(0.7 + R11() * 0.3);
+        }
+        fk_fl = 1; fk_fc = b.c;
+    }
+    void DrawFireworks(double dt)
+    {
+        if (fwW != W || fwH != H) FwInit();
+        double a = Math.Min(1, B * 2.4), G = H * 0.5, al, f, h, drg, m; int k, i; Rk11 r; Bu11 b; double[][] c;
+        fk_next -= dt * SP; fk_fin -= dt * SP;
+        if (fk_fin <= 0) { fk_fin = 25 + R11() * 15; fk_fq = 5; fk_next = 0; }
+        if (fk_next <= 0)
+        {
+            fk_next = fk_fq > 0 ? 0.18 + R11() * 0.2 : 1.1 + R11() * 2.6; if (fk_fq > 0) fk_fq--;
+            for (k = 0; k < fk_rk.Length; k++) if (!fk_rk[k].on) break;
+            if (k < fk_rk.Length) { r = fk_rk[k]; r.on = true; r.x = W * (0.1 + R11() * 0.8); r.y = H + 2; h = H + 2 - H * (0.08 + R11() * 0.3); r.vy = -Math.Sqrt(2 * G * h); r.vx = (R11() - 0.5) * H * 0.06; }
+        }
+        for (k = 0; k < fk_rk.Length; k++)           /* rockets: a bright head and a short golden trail, slowing as they climb */
+        {
+            r = fk_rk[k]; if (!r.on) continue;
+            r.vy += G * dt * SP; r.x += (r.vx + S.wind * 0.1) * dt * SP; r.y += r.vy * dt * SP;
+            if (r.vy >= -H * 0.03) { r.on = false; FwBurst(r.x, r.y); continue; }
+            Col(250, 200, 120, a * 0.5); for (i = 1; i < 4; i++) R(r.x - r.vx * 0.012 * i, r.y - r.vy * 0.025 * i, 1, 1);
+            Col(255, 244, 214, a * 0.9); R(r.x, r.y, 1, 1);
+        }
+        for (k = 0; k < fk_bu.Length; k++)
+        {
+            b = fk_bu[k]; if (!b.on) continue;
+            b.t += dt * SP; f = b.t / b.life; if (f >= 1) { b.on = false; continue; }
+            drg = Math.Max(0, 1 - (b.ty == 2 ? 2.4 : 1.7) * dt * SP); h = G * (b.ty == 2 ? 0.16 : 0.26) * dt * SP;
+            c = FWC[b.c]; al = a * Math.Pow(1 - f, 0.6);
+            if (b.ty == 3 && f > 0.5) Col(255, 250, 235, al);
+            else { m = Math.Min(1, f * 3); Col(Rd(c[1][0] + (c[0][0] - c[1][0]) * m), Rd(c[1][1] + (c[0][1] - c[1][1]) * m), Rd(c[1][2] + (c[0][2] - c[1][2]) * m), al); }
+            for (i = 0; i < b.n; i++)
+            {
+                b.vx[i] = (float)(b.vx[i] * drg); b.vy[i] = (float)(b.vy[i] * drg + h); b.x[i] = (float)(b.x[i] + (b.vx[i] + S.wind * 0.15) * dt * SP); b.y[i] = (float)(b.y[i] + b.vy[i] * dt * SP);
+                if (f > b.k[i]) continue;
+                if (b.ty == 3 && f > 0.5 && (i * 7 + (int)Math.Floor(b.t * 18)) % 3 != 0) continue;           /* crackle: they wink on and off at the end */
+                R(b.x[i], b.y[i], 1, 1);
+            }
+            if (b.ty == 2 || f < 0.25)               /* willow trails, and a short tail on every star while the burst is fresh */
+            {
+                Col(c[0], al * 0.45);
+                for (i = 0; i < b.n; i++) if (f <= b.k[i]) { R(b.x[i] - b.vx[i] * 0.05, b.y[i] - b.vy[i] * 0.05, 1, 1); if (b.ty == 2) R(b.x[i] - b.vx[i] * 0.1, b.y[i] - b.vy[i] * 0.1 - 1, 1, 1); }
+            }
+        }
+        if (fk_fl > 0) { Col(FWC[fk_fc][0], a * 0.035 * fk_fl); R(0, 0, W, H); fk_fl -= dt * SP * 5; }        /* the sky lights up for a moment */
+    }
+
     /* ---------- one frame ---------- */
 
     public void Draw(double dt, double time)
@@ -1266,6 +2030,7 @@ public sealed class Fx
         if (S.aurora) DrawAurora();
         if (S.shoot) DrawShoot(dt);
         if (S.birds) DrawBirds(dt);
+        if (S.fireworks) DrawFireworks(dt);
         tintOn = S.tintScene;
         switch (S.scene)
         {
@@ -1283,6 +2048,12 @@ public sealed class Fx
             case "jelly": DrawJelly(dt); break;
             case "volcano": DrawVolcano(dt); break;
             case "neon": DrawNeon(dt); break;
+            case "train": DrawTrain(dt); break;
+            case "balloons": DrawBalloons(dt); break;
+            case "dunes": DrawDunes(dt); break;
+            case "synth": DrawSynth(dt); break;
+            case "koi": DrawKoi(dt); break;
+            case "pane": DrawPane(dt); break;
         }
         tintOn = S.tintWeather;
         if (S.weather == "fire") DrawFire(dt);

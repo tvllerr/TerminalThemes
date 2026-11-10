@@ -324,6 +324,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
         <label class="sw"><span class="tank mini" data-tank="aurora"><input type="checkbox" name="fx" id="x-aurora" value="aurora"></span>Aurora</label>
         <label class="sw"><span class="tank mini" data-tank="shoot"><input type="checkbox" name="fx" id="x-shoot" value="shoot"></span>Shooting stars</label>
         <label class="sw"><span class="tank mini" data-tank="birds"><input type="checkbox" name="fx" id="x-birds" value="birds"></span>Birds</label>
+        <label class="sw"><span class="tank mini" data-tank="fireworks"><input type="checkbox" name="fx" id="x-fireworks" value="fireworks"></span>Fireworks</label>
       </div>
     </section>
 
@@ -345,6 +346,12 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
         <label><input type="radio" name="scene" id="n-jelly" value="jelly"><span>Jellyfish</span></label>
         <label><input type="radio" name="scene" id="n-volcano" value="volcano"><span>Volcano</span></label>
         <label><input type="radio" name="scene" id="n-neon" value="neon"><span>Neon street</span></label>
+        <label><input type="radio" name="scene" id="n-train" value="train"><span>Night train</span></label>
+        <label><input type="radio" name="scene" id="n-balloons" value="balloons"><span>Balloons</span></label>
+        <label><input type="radio" name="scene" id="n-dunes" value="dunes"><span>Desert dunes</span></label>
+        <label><input type="radio" name="scene" id="n-synth" value="synth"><span>Synth sunset</span></label>
+        <label><input type="radio" name="scene" id="n-koi" value="koi"><span>Koi pond</span></label>
+        <label><input type="radio" name="scene" id="n-pane" value="pane"><span>Rainy window</span></label>
       </div>
     </section>
 
@@ -421,7 +428,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   var cv = document.getElementById('fx'), cx = cv.getContext('2d'), stage = cv.parentElement;
   var sk = document.createElement('canvas'), sx = sk.getContext('2d');
   var S = { kind: 'rain', sky: 'cloudy', scene: 'none', clock: 'real', style: 'pixel', amount: 220, speed: 100, bright: 35, wind: 15, hour: 12,
-            fog: false, fireflies: false, aurora: false, shoot: false, birds: false, fps: 30,
+            fog: false, fireflies: false, aurora: false, shoot: false, birds: false, fireworks: false, fps: 30,
             tintScene: false, tintWeather: false, tintExtras: false, thue: 200, rainbow: false, rspeed: 50 };
 
   /* recolouring: while TINT is set, every colour drawn keeps its light/dark value but takes the tint's hue. TINT = null draws today's colours untouched. */
@@ -1385,8 +1392,590 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     }
   }
 
+  /* ---------- session 11: six new scenes and the fireworks extra ----------
+     Same rules as the session 9 ones: own state, laid out again (lazily, on the first frame) when the stage size changes,
+     plain blocks with R(), state made once and reused, and random numbers only from r11(), so every older effect sees
+     exactly the same Math.random() numbers as before. */
+  var R11S = 20261111;
+  function r11() {                                  /* mulberry32 */
+    R11S = (R11S + 0x6D2B79F5) | 0;
+    var t = Math.imul(R11S ^ (R11S >>> 15), 1 | R11S);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function r11i(n) { return Math.floor(r11() * n); }
+  /* a ground outline as plain blocks, worked out once per stage size: top[x] = the first ground row of column x, cls(x, y) =
+     which colour (0 .. nc-1) that block takes, the ground goes down to row y1. Flat list [x, y, w, h, colour, ...], colour by colour. */
+  function runs11(top, cls, nc, y1) {
+    var lo = 1e9, hi = -1e9, out = [], n = top.length, x, y, c, st, on;
+    for (x = 0; x < n; x++) { if (top[x] < lo) lo = top[x]; if (top[x] > hi) hi = top[x]; }
+    if (hi > y1) hi = y1;
+    for (c = 0; c < nc; c++) {
+      for (y = lo; y <= hi; y++) for (x = 0, st = -1; x <= n; x++) {
+        on = x < n && top[x] <= y && cls(x, y) === c;
+        if (on && st < 0) st = x;
+        if (!on && st >= 0) { out.push(st, y, x - st, 1, c); st = -1; }
+      }
+      if (hi < y1) for (x = 0, st = -1; x <= n; x++) {     /* under the lowest dip every column is ground: whole runs of columns */
+        on = x < n && cls(x, hi + 1) === c;
+        if (on && st < 0) st = x;
+        if (!on && st >= 0) { out.push(st, hi + 1, x - st, y1 - hi, c); st = -1; }
+      }
+    }
+    return out;
+  }
+  function runsDraw11(rr, st) {                     /* st[colour] = the fill for that colour, or null to leave it out */
+    for (var i = 0, c = -1; i < rr.length; i += 5) {
+      if (rr[i + 4] !== c) { c = rr[i + 4]; if (st[c]) cx.fillStyle = st[c]; }
+      if (st[c]) R(rr[i], rr[i + 1], rr[i + 2], rr[i + 3]);
+    }
+  }
+  function rim11(top) { return function (x, y) { return y === top[x] ? 1 : 0; }; }      /* colour 1 on the top row, 0 below it */
+  function spr11(rows) {                            /* a picture of 'x' and '.' as runs [column, row, length, ...] */
+    var out = [], r, q, st;
+    for (r = 0; r < rows.length; r++) for (q = 0, st = -1; q <= rows[r].length; q++) {
+      var on = q < rows[r].length && rows[r].charAt(q) === 'x';
+      if (on && st < 0) st = q;
+      if (!on && st >= 0) { out.push(st, r, q - st); st = -1; }
+    }
+    return out;
+  }
+  function sprDraw11(rr, x, y, fs) { for (var i = 0; i < rr.length; i += 3) R(x + rr[i] * fs, y + rr[i + 1] * fs, rr[i + 2] * fs, fs); }
+
+  /* night train: a stone viaduct over a river, hills with a few village lights; now and then a train with lit windows
+     crosses (the signal turns green first, red behind it), its smoke hangs in the air and its windows shine in the water */
+  var TRN = { key: '' };
+  function trInit() {
+    var fs = Ha >= 90 ? 2 : 1, deck = Math.round(Ha * 0.64), riv = Math.round(Ha * 0.87), dh = Math.max(2, Math.round(Ha * 0.025));
+    var span = Math.max(12, Math.round(Ha * 0.19)), pw = Math.max(3, Math.round(span * 0.24)), off = r11i(span), p1 = r11(), p2 = r11(), hill = [], bot = [], x, k, q, b = 0, u;
+    TRN = { key: Wa + 'x' + Ha, fs: fs, deck: deck, riv: riv, dh: dh, pw: pw, hill: null, cols: [], pier: [], vil: [], mk: [], gl: [], sm: [], smI: 0, smT: 0,
+            on: false, x: 0, d: 1, v: 0, n: 0, win: [0, 0, 0, 0, 0, 0, 0, 0], next: 2.5, dir: 1, sig: 0, spark: 0, spx: 0, lx: 0, lo: 16 * fs, sx: Math.round(Wa * 0.1) };
+    for (x = 0; x < Wa; x++) { u = x / Wa; hill.push(Math.round(Ha * (0.6 - 0.15 * (tri(u * 1.7 + p1) * 0.65 + tri(u * 4.3 + p2) * 0.35)))); }
+    TRN.hill = runs11(hill, rim11(hill), 2, riv);
+    for (k = 0; k < 18; k++) { x = 2 + r11i(Math.max(1, Wa - 4)); if (hill[x] < deck - 3) TRN.vil.push({ x: x, y: hill[x] + 2 + r11i(deck - hill[x] - 3), p: r11() * 6.28, c: r11() < 0.25 ? 1 : 0 }); }
+    var crown = deck + dh, half = (span - pw) / 2, spring = crown + Math.max(3, Math.round(span * 0.42)), last = -1, st = 0;
+    for (x = 0; x <= Wa; x++) {                     /* the stone under the deck, column by column (equal ones merged): piers go down to the water, arches curve up */
+      if (x < Wa) {
+        q = (x + off) % span;
+        if (q < pw) b = riv;
+        else { u = q - pw - half + 0.5; b = Math.round(spring - Math.sqrt(Math.max(0, half * half - u * u)) * (spring - crown) / half); }
+        if (q === 0 || (x === 0 && q < pw)) TRN.pier.push(x - q);
+        bot.push(b);
+      }
+      if (x === Wa || b !== last) { if (x > 0) TRN.cols.push(st, x - st, last); st = x; last = b; }
+    }
+    for (k = 0; k < Math.round(Wa / 5); k++) { x = r11i(Wa - 2); q = deck + dh + 1 + r11i(Math.max(1, riv - deck - dh - 2)); if (q < bot[x] - 1 && q < bot[x + 1] - 1) TRN.mk.push(x, q); }
+    for (k = 0; k < 12; k++) TRN.gl.push({ x: r11() * Wa, y: riv + 2 + r11i(Math.max(1, Ha - riv - 2)), w: 2 + r11i(4), p: r11() * 6.28 });
+    for (k = 0; k < 28; k++) TRN.sm.push({ on: false, x: 0, y: 0, t: 0, life: 1 });
+    trGo(0.45);                                     /* the scene starts with a train already on the bridge */
+  }
+  function trGo(at) {                               /* a train sets off; at >= 0: it is already that far across */
+    var o = TRN, k, len;
+    o.on = true; o.d = o.dir; o.dir = -o.dir; o.n = 4 + r11i(4); o.v = Math.max(24, Wa * (0.1 + r11() * 0.06)); len = o.lo + o.n * 14 * o.fs;
+    o.x = at >= 0 ? Wa * at - len : o.d > 0 ? -len - 4 : Wa + 4; o.smT = 0;
+    for (k = 0; k < o.n; k++) o.win[k] = 1 + r11i(15);   /* which of its 4 windows are lit, as bits */
+  }
+  function trX(q, w) { return TRN.d > 0 ? TRN.lx + q : TRN.lx + TRN.lo - q - w; }   /* a part of the engine, measured from its back, facing the way it runs */
+  function drawTrain(dt) {
+    if (TRN.key !== Wa + 'x' + Ha) trInit();
+    var o = TRN, a = Math.min(1, B * 2.2), fs = o.fs, deck = o.deck, riv = o.riv, ch = 5 * fs, cl = 13 * fs, lo = o.lo, n, k, i, x, y, w, p, s, len = lo + o.n * (cl + fs);
+    if (!o.on) {                                    /* waiting: the signal goes green a little before the train comes */
+      o.next -= dt * SP; o.sig = o.next < 2.5 ? 1 : 0;
+      if (o.next <= 0) { trGo(-1); len = lo + o.n * (cl + fs); }
+    } else {
+      o.x += o.d * o.v * dt * SP;
+      x = o.d > 0 ? o.x + len : o.x; if ((o.d > 0 && x > o.sx) || (o.d < 0 && x < o.sx)) o.sig = 0;
+      if ((o.d > 0 && o.x > Wa + 4) || (o.d < 0 && o.x + len < -4)) { o.on = false; o.next = 6 + r11() * 9; }
+    }
+    o.lx = o.d > 0 ? o.x + o.n * (cl + fs) : o.x;
+    runsDraw11(o.hill, [rgb([24, 30, 48], a), rgb([44, 52, 74], a)]);
+    for (n = 0; n < o.vil.length; n++) { p = o.vil[n]; cx.fillStyle = rgb(p.c ? [131, 165, 152] : [250, 189, 47], a * (0.5 + 0.35 * Math.sin(T * 0.6 + p.p))); R(p.x, p.y, 1, 1); }
+    cx.fillStyle = rgb([10, 26, 40], Math.min(1, a * 1.1)); R(0, riv, Wa, Ha - riv + 1);                     /* the river */
+    cx.fillStyle = rgb([50, 74, 96], a * 0.8); R(0, riv, Wa, 1);
+    cx.fillStyle = rgb([26, 28, 36], a * 0.7); k = Math.round((riv - deck) * 0.45);                          /* the piers in the water, broken up by ripples */
+    for (n = 0; n < o.pier.length; n++) for (i = 0; i < k; i += 2) R(o.pier[n] + Math.round(Math.sin(T * 1.6 + i * 0.8 + n) * 0.8), riv + 1 + i, o.pw, 1);
+    cx.fillStyle = rgb([131, 165, 152], a * 0.45);
+    for (n = 0; n < o.gl.length; n++) { p = o.gl[n]; p.x += dt * SP * (2 + S.wind * 0.04); if (p.x > Wa) p.x -= Wa + 6; else if (p.x < -6) p.x += Wa + 6; if (Math.sin(T * 1.3 + p.p) > -0.2) R(p.x, p.y, p.w, 1); }
+    cx.fillStyle = rgb([50, 46, 52], a); R(0, deck, Wa, o.dh);                                               /* the viaduct */
+    cx.fillStyle = rgb([38, 35, 42], a); for (n = 0; n < o.cols.length; n += 3) R(o.cols[n], deck + o.dh, o.cols[n + 1], o.cols[n + 2] - deck - o.dh);
+    cx.fillStyle = rgb([58, 54, 60], a); for (n = 0; n < o.mk.length; n += 2) R(o.mk[n], o.mk[n + 1], 2, 1);
+    x = o.sx; s = o.sig ? [110, 240, 140] : [251, 73, 52];                                                      /* the signal */
+    cx.fillStyle = rgb([20, 20, 26], a); R(x, deck - 10 * fs, fs, 10 * fs);
+    cx.fillStyle = rgb(s, a * 0.14); R(x - 2 * fs, deck - 13 * fs, 5 * fs, 5 * fs);
+    cx.fillStyle = rgb(s, a); R(x, deck - 11 * fs, fs, fs);
+    if (o.on) { o.smT += dt * SP; while (o.smT > 0.11) { o.smT -= 0.11; p = o.sm[o.smI]; o.smI = (o.smI + 1) % o.sm.length; p.on = true; p.x = trX(11 * fs, 2 * fs) + fs; p.y = deck - 1 - ch - 3 * fs; p.t = 0; p.life = 2.4 + r11() * 2; } }
+    for (n = 0; n < o.sm.length; n++) {             /* the smoke stays where it was let out: it rises, grows, leans with the wind and thins */
+      p = o.sm[n]; if (!p.on) continue;
+      p.t += dt * SP; if (p.t > p.life) { p.on = false; continue; }
+      s = p.t / p.life; p.y -= dt * SP * (6 - s * 4) * fs; p.x += dt * SP * (S.wind * 0.25 + 1);
+      w = Math.round((1 + s * 3) * fs); cx.fillStyle = rgb([150, 150, 168], a * 0.3 * (1 - s));
+      R(p.x - w, p.y - (w >> 1), w * 2, w); if (w > 1) R(p.x - (w >> 1), p.y - w, w, w * 2);
+    }
+    y = deck - 1 - ch;
+    if (o.on) {
+      cx.fillStyle = rgb([24, 24, 32], Math.min(1, a * 1.3));
+      for (k = 0; k < o.n; k++) R(o.d > 0 ? o.x + k * (cl + fs) : o.x + lo + fs + k * (cl + fs), y, cl, ch);
+      R(o.x, y + 3 * fs, len, fs);                  /* couplings */
+      R(trX(0, 5 * fs), y - 2 * fs, 5 * fs, ch + 2 * fs); R(trX(5 * fs, 10 * fs), y + fs, 10 * fs, ch - fs);    /* the engine: cab, boiler, dome, chimney, buffer */
+      R(trX(7 * fs, 2 * fs), y, 2 * fs, fs); R(trX(11 * fs, 2 * fs), y - 2 * fs, 2 * fs, 3 * fs); R(trX(15 * fs, fs), y + 2 * fs, fs, ch - 2 * fs);
+      cx.fillStyle = rgb([52, 54, 70], a); for (k = 0; k < o.n; k++) R((o.d > 0 ? o.x + k * (cl + fs) : o.x + lo + fs + k * (cl + fs)) + fs, y, cl - 2 * fs, fs);
+      for (i = 0; i < 2; i++) {                     /* windows: lit ones warm, the others dim */
+        cx.fillStyle = i ? rgb([250, 200, 110], a) : rgb([60, 56, 64], a);
+        for (k = 0; k < o.n; k++) { x = (o.d > 0 ? o.x + k * (cl + fs) : o.x + lo + fs + k * (cl + fs)) + fs; for (n = 0; n < 4; n++) if (((o.win[k] >> n) & 1) === i) R(x + n * 3 * fs, y + fs + fs, 2 * fs, 2 * fs); }
+      }
+      cx.fillStyle = rgb([254, 150, 50], a * (0.75 + 0.25 * Math.sin(T * 13))); R(trX(fs, 2 * fs), y - fs, 2 * fs, 2 * fs);          /* firelight in the cab */
+      x = trX(15 * fs, fs); cx.fillStyle = rgb([255, 244, 200], a); R(x, y + fs, fs, fs);                                             /* the headlamp and its beam */
+      for (k = 0; k < 4; k++) { w = 8 * fs; cx.fillStyle = rgb([251, 241, 199], a * 0.08 * (1 - k / 4)); R(o.d > 0 ? x + fs + k * w : x - (k + 1) * w, y + fs - k * fs / 2 - (k >> 1), w, fs + k); }
+      if (o.spark > 0) o.spark -= dt * SP; else if (r11() < dt * SP * 1.2) { o.spark = 0.07; o.spx = o.x + r11() * len; }
+      if (o.spark > 0) { cx.fillStyle = rgb([200, 225, 255], a); R(o.spx, deck - 1, fs, fs); }
+      cx.fillStyle = rgb([250, 200, 110], a * 0.22);                                                                                 /* its windows in the river */
+      p = riv + 2 + Math.round((riv - y) * 0.3);
+      for (k = 0; k < o.n; k++) { x = (o.d > 0 ? o.x + k * (cl + fs) : o.x + lo + fs + k * (cl + fs)) + fs; for (n = 0; n < 4; n++) if ((o.win[k] >> n) & 1 && (n + k + Math.floor(T * 4)) % 4) R(x + n * 3 * fs + Math.round(Math.sin(T * 2 + x * 0.3 + n)), p + (n & 1), 2 * fs, 1); }
+    }
+    cx.fillStyle = rgb([64, 60, 66], a); R(0, deck - 1, Wa, 1);                                               /* the rail and a thin railing in front of the train */
+    cx.fillStyle = rgb([40, 38, 46], a * 0.8); R(0, deck - 1 - 2 * fs, Wa, 1); for (x = 1; x < Wa; x += 6 * fs) R(x, deck - 2 * fs, 1, 2 * fs - 1);
+  }
+
+  /* hot-air balloons: striped balloons drift over rolling hills with the wind; when one sinks below its height the pilot
+     fires the burner (a flame and a glow) and it climbs again, now and then just a short blip */
+  var BL = { key: '' }, BLC = [[[204, 56, 48], [250, 189, 47]], [[60, 120, 180], [235, 219, 178]], [[120, 170, 90], [250, 189, 47]], [[211, 134, 155], [131, 165, 152]], [[254, 128, 25], [130, 80, 160]], [[250, 189, 47], [69, 133, 136]]];
+  function blInit() {
+    var sz = Math.max(0.55, Math.min(1.7, Ha / 140)), spec = [[0.79, 0.07, 1.3], [0.87, 0.07, 2.2], [0.95, 0.06, 3.4]], l, x, u, p1, p2, top, k, b, i, r0, eh, uu, z;
+    BL = { key: Wa + 'x' + Ha, sz: sz, hl: [], mist: [], bl: [], trees: [] };
+    for (l = 0; l < 3; l++) {
+      p1 = r11() * 6.28; p2 = r11() * 6.28; top = [];
+      for (x = 0; x < Wa; x++) { u = x / Wa * spec[l][2] * 6.28; top.push(Math.round(Ha * (spec[l][0] - spec[l][1] * (0.5 + 0.35 * Math.sin(u + p1) + 0.15 * Math.sin(u * 2.7 + p2))))); }
+      BL.hl.push(runs11(top, rim11(top), 2, Ha));
+      if (l === 1) for (k = 0; k < 10; k++) { x = 1 + r11i(Math.max(1, Wa - 2)); BL.trees.push(x, top[x]); }
+    }
+    for (k = 0; k < 6; k++) {
+      z = (k + r11()) / 6; b = { z: z, x: r11() * 1.2 - 0.1, c: k % BLC.length, burn: 0, vy: 0, hw: [] };
+      r0 = Math.max(2, Math.round((2 + z * 5) * sz)); eh = Math.round(r0 * 2.2);
+      for (i = 0; i < eh; i++) { uu = i / eh; b.hw.push(Math.max(1, Math.round(uu < 0.6 ? r0 * Math.sqrt(1 - Math.pow((0.6 - uu) / 0.6, 2)) : r0 * (1 - (uu - 0.6) / 0.4 * 0.72)))); }
+      b.r0 = r0; b.eh = eh; b.cy = Ha * (z < 0.5 ? 0.08 + r11() * 0.18 : 0.26 + r11() * 0.2); b.y = b.cy + (r11() - 0.5) * 6;
+      BL.bl.push(b);
+    }
+    for (k = 0; k < 3; k++) BL.mist.push({ x: r11(), y: [0.83, 0.9, 0.96][k], w: Math.max(10, Math.round((20 + r11i(24)) * sz)), sp: 0.5 + r11() });
+  }
+  function drawBalloons(dt) {
+    if (BL.key !== Wa + 'x' + Ha) blInit();
+    var a = Math.min(1, B * 2.2), sz = BL.sz, n, k, i, b, w, X, Y, al, bs, c, m, ey, bh, fl, o;
+    var hc = [[[50, 62, 86], [78, 90, 114]], [[38, 56, 66], [66, 90, 92]], [[26, 38, 40], [46, 64, 56]]];
+    for (n = 0; n < BL.bl.length; n++) {
+      b = BL.bl[n];
+      if (b.burn > 0) { b.burn -= dt * SP; b.vy -= dt * SP * 2.6 * sz; }
+      else { b.vy += dt * SP * 0.9 * sz; if ((b.y > b.cy + 2 && b.vy > 0) || r11() < dt * SP * 0.03) b.burn = 0.8 + r11() * 1.8; }
+      b.vy = Math.max(-3.5 * sz, Math.min(2.2 * sz, b.vy)); b.y += b.vy * dt * SP;
+      b.x += dt * SP * (0.004 + S.wind / 100 * 0.03) * (0.35 + 0.65 * b.z);
+      if (b.x > 1.12) b.x -= 1.24; else if (b.x < -0.12) b.x += 1.24;
+      X = Math.round(b.x * Wa); Y = Math.round(b.y); al = a * (0.5 + 0.5 * b.z); bs = Math.max(1, Math.round(b.r0 * 0.5));
+      fl = b.burn > 0 ? 0.6 + 0.4 * Math.sin(T * 40 + n) : 0;
+      for (k = 0; k < 6; k++) {                     /* the envelope: two colours in bands, each lit on the left and shaded on the right */
+        c = BLC[b.c][k & 1]; cx.fillStyle = rgb(k < 2 ? c : k < 4 ? mix(c, [255, 236, 200], 0.35) : mix(c, [16, 16, 34], 0.45), al);
+        for (i = 0; i < b.eh; i++) {
+          if ((Math.floor(i / bs) & 1) !== (k & 1)) continue;
+          w = b.hw[i];
+          if (k < 2) R(X - w, Y + i, w * 2 + 1, 1); else if (k < 4) R(X - w, Y + i, Math.max(1, Math.round(w * 0.55)), 1); else R(X + w + 1 - Math.max(1, Math.round(w * 0.45)), Y + i, Math.max(1, Math.round(w * 0.45)), 1);
+        }
+      }
+      m = Math.max(1, Math.round(b.r0 * 0.28)); ey = Y + b.eh; bh = Math.max(2, Math.round(b.r0 * 0.45));
+      cx.fillStyle = rgb([60, 50, 44], al); R(X - m, ey, 1, bh); R(X + m, ey, 1, bh);                       /* ropes and the basket */
+      cx.fillStyle = rgb([120, 76, 44], al); R(X - m, ey + bh, m * 2 + 1, Math.max(1, Math.round(bh * 0.8)));
+      if (fl > 0) {                                 /* the burner: a flame, and the mouth of the balloon glowing */
+        cx.fillStyle = rgb([254, 128, 25], al * 0.3 * fl); R(X - b.hw[b.eh - 1] - 1, ey - 3, b.hw[b.eh - 1] * 2 + 3, 4);
+        cx.fillStyle = rgb([250, 214, 100], al * fl); R(X, ey, 1, Math.max(1, bh - 1));
+      }
+    }
+    for (k = 0; k < 3; k++) {
+      runsDraw11(BL.hl[k], [rgb(hc[k][0], a), rgb(hc[k][1], a)]);
+      if (k === 1) { cx.fillStyle = rgb([24, 36, 36], a); for (n = 0; n < BL.trees.length; n += 2) { R(BL.trees[n] - 1, BL.trees[n + 1] - 3, 3, 2); R(BL.trees[n], BL.trees[n + 1] - 4, 1, 4); } }
+      o = BL.mist[k]; o.x += dt * SP * (0.003 + S.wind / 100 * 0.02) * o.sp;          /* a band of mist in each valley */
+      if (o.x > 1.2) o.x -= 1.4; else if (o.x < -0.2) o.x += 1.4;
+      cx.fillStyle = rgb([213, 196, 180], a * 0.16); X = Math.round(o.x * Wa); Y = Math.round(o.y * Ha);
+      R(X + 3, Y - 1, o.w - 6, 1); R(X, Y, o.w, 2); R(X + 2, Y + 2, o.w - 4, 1);
+    }
+  }
+
+  /* desert dunes under the night sky: a camel caravan with a lantern walks the middle ridge, sand blows off the crests with
+     the wind (a lot more when it is strong), and now and then a sandstorm sweeps through */
+  var DN = { key: '' }, CAMEL = [['.........xxx', '...xx....xx.', '..xxxx...x..', '.xxxxxx.xx..', '.xxxxxxxxx..', 'x.xxxxxxx...', '..xxxxxxx...'],
+                                 ['..x..x.x..x.', '.x...x.x...x'], ['...xx...xx..', '...xx...xx..']];
+  var DNC = [[[50, 42, 56], [80, 66, 72], [112, 92, 88]], [[58, 44, 50], [100, 76, 66], [144, 112, 88]], [[66, 46, 42], [120, 88, 66], [170, 128, 92]]];
+  function dune11(u) {                              /* a wind-shaped dune: a long gentle rise, a crest, a short steep fall */
+    u -= Math.floor(u);
+    if (u < 0.72) { u /= 0.72; return u * u * (3 - 2 * u); }
+    return 1 - (u - 0.72) / 0.28;
+  }
+  function dnCls(top, lit) {                        /* 1 = the long side the moon lights, 2 = its bright top edge, 0 = the steep side in shade */
+    return function (x, y) { return lit[x] ? (y === top[x] ? 2 : 1) : 0; };
+  }
+  function dnInit() {
+    var fs = Ha >= 180 ? 2 : 1, spec = [[0.72, 0.1, 1.2], [0.81, 0.11, 1.9], [0.93, 0.09, 2.8]], l, x, p, u, top, lit, k;
+    DN = { key: Wa + 'x' + Ha, fs: fs, top: [], rr: [], cr: [], sa: [], sI: 0, sAcc: 0, st: -1, dur: 1, next: 14 + r11() * 10, sk: [], cx0: Wa * 0.25,
+           body: spr11(CAMEL[0]), legs: [spr11(CAMEL[1]), spr11(CAMEL[2])] };
+    for (l = 0; l < 3; l++) {
+      p = r11(); top = []; lit = [];
+      for (x = 0; x < Wa; x++) {                    /* every dune its own height; which side is lit comes from where we are on the dune */
+        u = x / Wa * spec[l][2] + p;
+        top.push(Math.round(Ha * (spec[l][0] - spec[l][1] * dune11(u) * (0.7 + 0.3 * Math.sin(u * 2.3 + p * 9)))));
+        lit.push(u - Math.floor(u) < 0.72 ? 1 : 0);
+      }
+      DN.top.push(top); DN.rr.push(runs11(top, dnCls(top, lit), 3, Ha));
+      if (l) for (x = 4; x < Wa - 4; x++) if (top[x] <= top[x - 1] && top[x] < top[x + 1] && top[x] < top[x - 4] && top[x] < top[x + 4]) DN.cr.push(x, top[x], l);
+    }
+    for (k = 0; k < 70; k++) DN.sa.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 1, l: 1 });
+    for (k = 0; k < 50; k++) DN.sk.push({ x: r11() * Wa, y: Ha * (0.3 + r11() * 0.68), w: 2 + r11i(6), v: 50 + r11() * 70 });
+  }
+  function drawDunes(dt) {
+    if (DN.key !== Wa + 'x' + Ha) dnInit();
+    var a = Math.min(1, B * 2.2), fs = DN.fs, dir = S.wind < 0 ? -1 : 1, gust = Math.abs(S.wind) / 50, l, n, k, o, x, y, e = 0;
+    if (DN.st < 0) { DN.next -= dt * SP * (1 + gust * 2); if (DN.next <= 0) { DN.st = 0; DN.dur = 7 + r11() * 5; } }   /* the storm swells and dies down */
+    else { DN.st += dt * SP; if (DN.st > DN.dur) { DN.st = -1; DN.next = 30 + r11() * 25; } else e = Math.sin(Math.PI * DN.st / DN.dur); }
+    e = Math.max(e, (gust - 0.6) * 1.5);            /* a strong wind keeps some sand in the air all the time */
+    for (l = 0; l < 3; l++) {
+      runsDraw11(DN.rr[l], [rgb(DNC[l][0], a), rgb(DNC[l][1], a), rgb(DNC[l][2], a)]);
+      if (l !== 1) continue;
+      /* the caravan walks the middle ridge: five camels, a rider on the first one, and his lantern */
+      var top = DN.top[1], gap = 14 * fs, fr = Math.floor(T * 2.2) % 2, lx = -99, ly = 0, ft = 0;
+      DN.cx0 += dt * SP * 4 * fs;
+      if (DN.cx0 - 5 * gap > Wa + 4) DN.cx0 = -12 * fs - r11() * 40;
+      cx.fillStyle = rgb([30, 22, 28], Math.min(1, a * 1.3));
+      for (n = 0; n < 5; n++) {
+        x = Math.round(DN.cx0 - n * gap); if (x < -12 * fs || x >= Wa) continue;
+        k = top[Math.max(0, Math.min(Wa - 1, x + 6 * fs))]; y = k - 9 * fs + 1;
+        sprDraw11(DN.body, x, y, fs); sprDraw11(DN.legs[(fr + n) & 1], x, y + 7 * fs, fs);
+        if (!n) { R(x + 3 * fs, y - fs, 2 * fs, 2 * fs); R(x + 4 * fs, y - 2 * fs, fs, fs); lx = x + 11 * fs; ly = y + 3 * fs + Math.round(Math.sin(T * 3)); ft = k; }
+      }
+      if (lx > -99) {
+        k = 0.8 + 0.2 * Math.sin(T * 9);
+        cx.fillStyle = rgb([250, 180, 70], a * 0.1 * k); R(lx - 2 * fs, ly - 2 * fs, 5 * fs, 5 * fs); R(lx - 4 * fs, ft, 9 * fs, fs);
+        cx.fillStyle = rgb([250, 180, 70], a * 0.18 * k); R(lx - fs, ly - fs, 3 * fs, 3 * fs);
+        cx.fillStyle = rgb([252, 214, 120], a); R(lx, ly, fs, fs);
+      }
+    }
+    DN.sAcc += dt * SP * (2 + gust * 14 + e * 30);   /* sand blown off the crests */
+    while (DN.sAcc >= 1) {
+      DN.sAcc -= 1; if (!DN.cr.length) break;
+      k = r11i(DN.cr.length / 3) * 3; o = DN.sa[DN.sI]; DN.sI = (DN.sI + 1) % DN.sa.length;
+      o.on = true; o.x = DN.cr[k]; o.y = DN.cr[k + 1]; o.l = DN.cr[k + 2]; o.vx = dir * (5 + r11() * 9 + gust * 20); o.vy = -(1 + r11() * 3); o.t = 0; o.life = 1.2 + r11() * 1.8;
+    }
+    for (n = 0; n < DN.sa.length; n++) {
+      o = DN.sa[n]; if (!o.on) continue;
+      o.t += dt * SP; if (o.t > o.life) { o.on = false; continue; }
+      o.vy += dt * SP * 3; o.x += o.vx * dt * SP; o.y += o.vy * dt * SP;
+      cx.fillStyle = rgb(DNC[o.l][2], a * 0.7 * (1 - o.t / o.life)); R(o.x, o.y, 1, 1);
+    }
+    if (e > 0) {                                    /* the storm: a haze over the land and streaks of sand racing past */
+      cx.fillStyle = rgb([150, 112, 78], a * 0.16 * e); R(0, Math.round(Ha * 0.3), Wa, Ha);
+      cx.fillStyle = rgb([200, 160, 116], a * 0.45 * e);
+      k = Math.round(DN.sk.length * Math.min(1, e));
+      for (n = 0; n < k; n++) { o = DN.sk[n]; o.x += dir * o.v * dt * SP * (0.6 + gust); if (o.x > Wa + 8) o.x -= Wa + 16; else if (o.x < -8) o.x += Wa + 16; R(o.x, o.y, o.w, 1); }
+    }
+  }
+
+  /* synth sunset: a striped sun sinking behind a neon grid that rolls towards you, purple ranges with glowing rims, a palm on
+     each side swaying in the wind; now and then a spark runs down one of the grid lines */
+  var SY = { key: '' }, PALM11 = [[-2.95, 1], [-2.45, 1], [-1.95, 0.75], [-1.25, 0.75], [-0.7, 1], [-0.2, 1]];   /* frond directions (radians) and lengths */
+  function syInit() {
+    var yH = Math.round(Ha * 0.6), p1 = r11(), p2 = r11(), top = [], x, u, d, k;
+    SY = { key: Wa + 'x' + Ha, yH: yH, sr: Math.max(6, Math.round(Ha * 0.21)), mt: null, st: [], gk: 0, gt: -1, next: 1.5 };
+    for (x = 0; x < Wa; x++) { u = x / Wa; d = clamp((Math.abs(u - 0.5) - 0.1) / 0.3); top.push(Math.round(yH - Ha * 0.25 * d * (0.35 + 0.65 * d) * (tri(u * 3.1 + p1) * 0.7 + tri(u * 7.7 + p2) * 0.3))); }
+    SY.mt = runs11(top, rim11(top), 2, yH - 1);
+    for (k = 0; k < 26; k++) SY.st.push({ x: r11i(Wa), y: r11i(Math.max(1, Math.round(Ha * 0.42))), p: r11() * 6.28 });
+  }
+  function syPalm(px, side) {
+    var th = Math.round(Ha * 0.4), sw = S.wind / 50 * 2 + Math.sin(T * 0.9 + px) * 0.7, i, j, x, tx, ty, L, an, c, s, f;
+    for (i = 0; i < th; i++) { x = px + side * Math.sin(i / th * 1.3) * th * 0.14 + sw * (i / th) * (i / th) * 2; R(x, Ha - i, i < th * 0.3 ? 3 : 2, 1); }
+    tx = px + side * Math.sin(1.3) * th * 0.14 + sw * 2; ty = Ha - th;
+    for (f = 0; f < PALM11.length; f++) {
+      an = PALM11[f][0] + sw * 0.06; c = Math.cos(an); s = Math.sin(an); L = Math.max(3, Math.round(th * 0.42 * PALM11[f][1]));
+      for (j = 1; j <= L; j++) R(tx + c * j, ty + s * j + (j / L) * (j / L) * L * 0.6, j < L * 0.7 ? 2 : 1, 1);
+    }
+  }
+  function drawSynth(dt) {
+    if (SY.key !== Wa + 'x' + Ha) syInit();
+    var a = Math.min(1, B * 2.2), yH = SY.yH, sr = SY.sr, scx = Math.round(Wa / 2), scy = yH - Math.round(sr * 0.25), gh = Ha - yH, n, k, x, y, dy, hw, q, per, s, o, x0, y0, sp, K;
+    for (n = 0; n < SY.st.length; n++) { o = SY.st[n]; q = Math.sin(T * 1.1 + o.p); if (q > -0.3) { cx.fillStyle = rgb([235, 219, 230], a * (0.25 + 0.35 * q)); R(o.x, o.y, 1, 1); } }
+    cx.fillStyle = rgb([255, 80, 170], a * 0.07);                                   /* a soft glow round the sun */
+    for (y = scy - sr - 4; y < yH; y++) { dy = y - scy; q = (sr + 4) * (sr + 4) - dy * dy; if (q <= 0) continue; hw = Math.round(Math.sqrt(q)); R(scx - hw, y, hw * 2 + 1, 1); }
+    per = Math.max(5, Math.round(sr * 0.32));
+    for (y = scy - sr; y < yH; y++) {               /* the sun, yellow to pink, cut into bands near the bottom that slide down */
+      dy = y - scy; q = sr * sr - dy * dy; if (q < 0) continue;
+      s = y - (scy - Math.round(sr * 0.2));
+      if (s > 0 && ((s - Math.floor(T * 3)) % per + per) % per < 1 + Math.floor(s * 2.6 / sr)) continue;
+      hw = Math.round(Math.sqrt(q)); cx.fillStyle = rgb(mix([255, 222, 110], [255, 64, 150], clamp((y - scy + sr) / (sr * 1.7))), a * 0.75); R(scx - hw, y, hw * 2 + 1, 1);
+    }
+    runsDraw11(SY.mt, [rgb([30, 12, 54], a), rgb([255, 90, 210], a * (0.75 + 0.25 * Math.sin(T * 2)))]);
+    cx.fillStyle = rgb([14, 6, 30], Math.min(1, a * 1.2)); R(0, yH, Wa, gh + 1);                  /* the floor, the sun in it, the horizon */
+    cx.fillStyle = rgb([255, 120, 160], a * 0.16);
+    for (k = 1; k < Math.min(gh, 14); k += 2) { hw = Math.round(sr * 0.8 * (1 - k / 16) + Math.sin(T * 3 + k)); R(scx - hw, yH + k, hw * 2 + 1, 1); }
+    cx.fillStyle = rgb([255, 120, 220], a); R(0, yH, Wa, 1);
+    q = (T * 0.9) % 1;                              /* the grid: lines across come closer and spread out ... */
+    for (k = 1; k < 15; k++) {
+      s = k - q; if (s < 1) continue;
+      y = yH + Math.round((gh + 2) / s); if (y >= Ha || y <= yH + 1) continue;
+      cx.fillStyle = rgb([255, 70, 200], a * Math.min(0.6, 0.1 + 0.5 / s)); R(0, y, Wa, 1);
+    }
+    cx.fillStyle = rgb([255, 70, 200], a * 0.32);   /* ... and lines going away meet in the middle of the horizon */
+    sp = Math.max(6, Math.round(Wa * 0.1)); K = Math.ceil(Wa / sp);
+    for (k = -K; k <= K; k++) {
+      s = k * sp / gh; x0 = 0; y0 = 0;
+      for (y = yH + 1; y < Ha; y++) {
+        x = scx + s * (y - yH);
+        if (x < -1 || x > Wa + 1) break;
+        if (s > 1 || s < -1) { R(s > 0 ? x - s : x, y, Math.ceil(Math.abs(s)), 1); continue; }
+        q = Math.round(x);
+        if (!y0 || q !== x0) { if (y0) R(x0, y0, 1, y - y0); x0 = q; y0 = y; }
+      }
+      if (y0 && s <= 1 && s >= -1) R(x0, y0, 1, y - y0);
+    }
+    if (SY.gt < 0) { SY.next -= dt * SP; if (SY.next <= 0) { SY.gt = 0; SY.gk = r11i(7) - 3; } }   /* a spark racing down one line */
+    else {
+      SY.gt += dt * SP * 0.8;
+      if (SY.gt >= 1) { SY.gt = -1; SY.next = 2 + r11() * 4; }
+      else for (n = 0; n < 4; n++) { q = SY.gt - n * 0.035; if (q <= 0) break; y = yH + 1 + Math.round(q * q * (gh - 2)); x = scx + SY.gk * sp / gh * (y - yH); cx.fillStyle = rgb([255, 240, 250], a * (1 - n * 0.25)); R(x - (n ? 0 : 1), y, n ? 1 : 3, 1); }
+    }
+    cx.fillStyle = rgb([12, 4, 22], Math.min(1, a * 1.4)); syPalm(Math.round(Wa * 0.07), 1); syPalm(Math.round(Wa * 0.93), -1);
+  }
+
+  /* koi pond, seen from above: koi glide round the edge of the pond under lily pads and a lotus, their bodies swinging; now and
+     then one darts or comes up to the surface (a ring of ripples), a dragonfly visits the pads; rain on the pond makes rings everywhere */
+  var KO = { key: '' }, KCOL = [[236, 230, 218], [240, 112, 40], [205, 48, 32], [34, 30, 30], [242, 190, 70]];
+  var KPAT = [[0, 1, 1, 0, 0, 2, 0, 0, 0, 0], [1, 1, 0, 0, 1, 1, 1, 0, 0, 1], [0, 3, 0, 2, 2, 0, 3, 0, 0, 0], [4, 4, 4, 4, 4, 4, 4, 4, 4, 4], [0, 0, 2, 2, 0, 0, 0, 1, 0, 0], [3, 3, 1, 3, 3, 1, 3, 3, 3, 3]];
+  var KW = [2, 3, 3, 3, 3, 2, 2, 2, 1, 1];
+  var PADS11 = [[0.05, 0.84, 1.2], [0.14, 0.94, 0.9], [0.03, 0.62, 0.8], [0.24, 0.97, 0.65], [0.93, 0.1, 1.1], [0.84, 0.05, 0.8], [0.97, 0.27, 0.75], [0.91, 0.9, 1], [0.98, 0.72, 0.7], [0.4, 0.03, 0.6]];
+  function koInit() {
+    var sz = Math.max(0.6, Math.min(1.8, Ha / 100)), n, k, p, r, dy, hw, cut, rows, nd;
+    KO = { key: Wa + 'x' + Ha, sz: sz, fish: [], pads: [], rip: [], rI: 0, rAcc: 0, gl: [], peb: [], cs: [], fly: { on: false, x: 0, y: 0, tx: 0, ty: 0, h: 0, hops: 0, m: 0 }, flyNext: 6 + r11() * 8 };
+    for (k = 0; k < 32; k++) KO.cs.push(Math.cos(k / 32 * 6.2832), Math.sin(k / 32 * 6.2832));
+    for (n = 0; n < 6; n++) KO.fish.push({ s: r11() * 6.28, d: n % 2 ? 1 : -1, ax: 0.33 + r11() * 0.11, ay: 0.3 + r11() * 0.1, w1: r11() * 6.28, w2: r11() * 6.28, v: 8 + r11() * 6, dart: 0,
+                                         z: 0.8 + r11() * 0.5, pat: KPAT[n], kiss: 3 + r11() * 9, px: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], py: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
+    for (n = 0; n < PADS11.length; n++) {
+      p = PADS11[n]; r = Math.max(2, Math.round(4.2 * p[2] * sz)); rows = []; nd = r11() < 0.5 ? 1 : -1;
+      for (dy = -r; dy <= r; dy++) {                /* a round pad with a slice cut out of one side */
+        hw = Math.round(Math.sqrt(r * r - dy * dy)); cut = Math.min(hw, Math.round(Math.abs(dy) / 0.45));
+        rows.push(nd > 0 ? -hw : -cut, dy, hw + cut + 1);
+      }
+      KO.pads.push({ x: Math.round(p[0] * Wa), y: Math.round(p[1] * Ha), r: r, rows: rows, p: r11() * 6.28, lotus: n === 0 || n === 4 || n === 7 });
+    }
+    for (k = 0; k < 16; k++) KO.rip.push({ on: false, x: 0, y: 0, t: 0 });
+    for (k = 0; k < 16; k++) KO.gl.push({ x: r11(), y: r11(), p: r11() * 6.28 });
+    for (k = 0; k < 28; k++) KO.peb.push(r11i(Wa), r11i(Ha));
+  }
+  function koRip(x, y) { var o = KO.rip[KO.rI]; KO.rI = (KO.rI + 1) % KO.rip.length; o.on = true; o.x = x; o.y = y; o.t = 0; }
+  function koHop(o) { var p = KO.pads[r11i(KO.pads.length)]; o.tx = p.x + r11i(5) - 2; o.ty = p.y - p.r - 2; o.m = 0; }    /* the dragonfly picks a pad to hover over */
+  function drawKoi(dt) {
+    if (KO.key !== Wa + 'x' + Ha) koInit();
+    var a = Math.min(1, B * 2.2), sz = KO.sz, wet = S.kind === 'rain' || S.kind === 'thunder', n, k, i, f, o, x, y, w, ds, rav, dx, dy, ln, c, rr, pts;
+    cx.fillStyle = 'rgba(6,34,42,' + B * 0.55 + ')'; cx.fillRect(0, 0, W, H);
+    cx.fillStyle = rgb([24, 58, 60], a * 0.45); for (n = 0; n < KO.peb.length; n += 2) R(KO.peb[n], KO.peb[n + 1], 2, 1);
+    cx.fillStyle = rgb([150, 200, 190], a * 0.3);
+    for (n = 0; n < KO.gl.length; n++) { o = KO.gl[n]; if (Math.sin(T * 0.8 + o.p) > 0.6) R(o.x * Wa + Math.sin(T * 0.3 + o.p) * 3, o.y * Ha, 2, 1); }
+    for (n = 0; n < KO.fish.length; n++) {          /* where every fish is: its head on a wobbly loop round the pond, the body following the same loop */
+      f = KO.fish[n]; rav = (Wa * f.ax + Ha * f.ay) / 2;
+      if (f.dart > 0) f.dart -= dt * SP; else if (r11() < dt * SP * 0.06) f.dart = 0.7;
+      f.s += f.d * dt * SP * f.v * sz * (f.dart > 0 ? 3 : 1) / rav;
+      ds = 1.25 * sz * f.z / rav;
+      for (i = 0; i < 10; i++) {
+        var si = f.s - f.d * i * ds;
+        f.px[i] = Wa * (0.5 + f.ax * Math.cos(si) + 0.05 * Math.cos(2 * si + f.w1));
+        f.py[i] = Ha * (0.5 + f.ay * Math.sin(si) + 0.05 * Math.sin(3 * si + f.w2));
+      }
+      for (i = 1; i < 10; i++) {                    /* the body swings from side to side, more towards the tail */
+        dx = f.px[i - 1] - f.px[i]; dy = f.py[i - 1] - f.py[i]; ln = Math.sqrt(dx * dx + dy * dy) || 1;
+        w = Math.sin(T * 6 - i * 0.7) * 0.12 * i * sz * (f.dart > 0 ? 1.6 : 1);
+        f.px[i] -= dy / ln * w; f.py[i] += dx / ln * w;
+      }
+      f.kiss -= dt * SP; if (f.kiss <= 0) { f.kiss = 4 + r11() * 9; koRip(f.px[0], f.py[0]); }
+    }
+    cx.fillStyle = rgb([2, 14, 18], a * 0.4);       /* their shadows on the bottom */
+    for (n = 0; n < KO.fish.length; n++) { f = KO.fish[n]; for (i = 0; i < 10; i++) { w = Math.max(1, Math.round(KW[i] * sz * f.z * 0.7)); R(f.px[i] - (w >> 1) + 2, f.py[i] - (w >> 1) + 3, w, w); } }
+    for (n = 0; n < KO.fish.length; n++) {
+      f = KO.fish[n]; c = -1;
+      for (i = 9; i >= 0; i--) { w = Math.max(1, Math.round(KW[i] * sz * f.z * 0.7)); if (f.pat[i] !== c) { c = f.pat[i]; cx.fillStyle = rgb(KCOL[c], a * 0.95); } R(f.px[i] - (w >> 1), f.py[i] - (w >> 1), w, w); }
+      dx = f.px[8] - f.px[9]; dy = f.py[8] - f.py[9]; ln = Math.sqrt(dx * dx + dy * dy) || 1; dx /= ln; dy /= ln;
+      var tw = Math.sin(T * 7 + n) * 1.2, tx = f.px[9] - dx * 1.5, ty = f.py[9] - dy * 1.5;
+      cx.fillStyle = rgb(mix(KCOL[f.pat[9]], [20, 60, 70], 0.3), a * 0.75);             /* the tail fin, waving */
+      R(tx - dy * (1 + tw) - dx, ty + dx * (1 + tw) - dy, 1, 1); R(tx + dy * (1 - tw) - dx, ty - dx * (1 - tw) - dy, 1, 1);
+      dx = f.px[1] - f.px[3]; dy = f.py[1] - f.py[3]; ln = Math.sqrt(dx * dx + dy * dy) || 1; dx /= ln; dy /= ln; w = Math.max(1, Math.round(3 * sz * f.z * 0.7)) * 0.5 + 0.8;
+      cx.fillStyle = rgb([236, 230, 218], a * 0.5); R(f.px[2] - dy * w, f.py[2] + dx * w, 1, 1); R(f.px[2] + dy * w, f.py[2] - dx * w, 1, 1);  /* the side fins */
+    }
+    if (wet) { KO.rAcc += dt * SP * 6; while (KO.rAcc >= 1) { KO.rAcc -= 1; koRip(r11() * Wa, r11() * Ha); } }
+    for (n = 0; n < KO.rip.length; n++) {           /* rings of ripples, growing and fading */
+      o = KO.rip[n]; if (!o.on) continue;
+      o.t += dt * SP; if (o.t > 1.6) { o.on = false; continue; }
+      rr = 1 + o.t * 7 * sz; pts = Math.min(32, 8 + Math.round(rr * 1.6));
+      cx.fillStyle = rgb([170, 214, 205], a * 0.5 * (1 - o.t / 1.6));
+      for (k = 0; k < pts; k++) { i = Math.floor(k * 32 / pts) * 2; R(o.x + KO.cs[i] * rr, o.y + KO.cs[i + 1] * rr, 1, 1); }
+    }
+    for (k = 0; k < 3; k++) {                       /* the lily pads, bobbing a little: the pad, a lit top edge, a dark bottom edge */
+      cx.fillStyle = rgb(k === 0 ? [58, 104, 50] : k === 1 ? [104, 152, 70] : [34, 66, 36], a);
+      for (n = 0; n < KO.pads.length; n++) {
+        o = KO.pads[n]; y = o.y + Math.round(Math.sin(T * 0.4 + o.p) * 0.6);
+        if (k === 0) for (i = 0; i < o.rows.length; i += 3) R(o.x + o.rows[i], y + o.rows[i + 1], o.rows[i + 2], 1);
+        else { i = k === 1 ? 0 : o.rows.length - 3; R(o.x + o.rows[i], y + o.rows[i + 1], o.rows[i + 2], 1); }
+      }
+    }
+    for (n = 0; n < KO.pads.length; n++) {          /* lotus flowers that open and close slowly */
+      o = KO.pads[n]; if (!o.lotus) continue;
+      x = o.x - (o.r >> 2); y = o.y - (o.r >> 2) + Math.round(Math.sin(T * 0.4 + o.p) * 0.6); k = Math.sin(T * 0.12 + o.p) > -0.2;
+      cx.fillStyle = rgb([226, 140, 180], a); if (k) { R(x - 2, y - 1, 5, 3); R(x - 1, y - 2, 3, 5); } else { R(x - 1, y - 1, 3, 3); R(x, y - 2, 1, 1); }
+      cx.fillStyle = rgb([250, 206, 224], a); if (k) { R(x - 2, y - 1, 1, 1); R(x + 2, y - 1, 1, 1); R(x, y - 2, 1, 1); } else R(x, y - 1, 1, 1);
+      if (k) { cx.fillStyle = rgb([250, 200, 80], a); R(x, y, 1, 1); }
+    }
+    o = KO.fly;                                     /* the dragonfly: darts from pad to pad, hovers, leaves */
+    if (!o.on) { KO.flyNext -= dt * SP; if (KO.flyNext <= 0) { o.on = true; o.hops = 3 + r11i(4); o.x = r11() < 0.5 ? -4 : Wa + 4; o.y = Ha * (0.1 + r11() * 0.8); koHop(o); } }
+    if (o.on) {
+      if (o.m === 1) { o.h -= dt * SP; if (o.h <= 0) { o.hops--; if (o.hops > 0) koHop(o); else { o.tx = o.x < Wa / 2 ? -8 : Wa + 8; o.ty = o.y - 10; o.m = 2; } } }
+      else {
+        dx = o.tx - o.x; dy = o.ty - o.y; ln = Math.sqrt(dx * dx + dy * dy); k = 70 * sz * dt * SP;
+        if (ln <= k) { o.x = o.tx; o.y = o.ty; if (o.m === 2) { o.on = false; KO.flyNext = 14 + r11() * 16; } else { o.m = 1; o.h = 0.6 + r11() * 1.4; } }
+        else { o.x += dx / ln * k; o.y += dy / ln * k; }
+      }
+      if (o.on) {
+        x = Math.round(o.x); y = Math.round(o.y + (o.m === 1 ? Math.sin(T * 9) * 0.6 : 0)); k = o.tx >= o.x ? 1 : -1;
+        cx.fillStyle = rgb([70, 190, 180], a); R(x - 2, y, 5, 1);
+        cx.fillStyle = rgb([30, 80, 90], a); R(x + 2 * k, y, 1, 1);
+        if (Math.floor(T * 40) & 1) { cx.fillStyle = rgb([210, 236, 244], a * 0.55); R(x - 1, y - 1, 3, 1); R(x - 1, y + 1, 3, 1); }
+      }
+    }
+  }
+
+  /* rainy window: the city out of focus behind wet glass (soft lights breathing, a traffic light, a car passing now and then),
+     drops gather on the glass, grow heavy and run down in jerks, swallowing the drops in their way and leaving a trail;
+     a mug steams on the sill. Much wetter while it rains */
+  var PN = { key: '' }, PNC = [[250, 180, 80], [240, 90, 60], [120, 200, 210], [250, 236, 210], [150, 220, 130], [210, 120, 220]];
+  function pnInit() {
+    var sz = Math.max(0.6, Math.min(1.8, Ha / 100)), n, y;
+    PN = { key: Wa + 'x' + Ha, sz: sz, fw: Math.max(3, Math.round(Wa * 0.025)), sill: Math.max(4, Math.round(Ha * 0.07)), bo: [], dr: [], dI: 0, dAcc: 0, ru: [], tst: [],
+           car: { on: false, x: 0, y: 0, d: 1, v: 0, c: 0 }, carNext: 1.5 + r11() * 3, mx: Math.round(Wa * 0.84), tl: null };
+    for (n = 0; n < 30; n++) { y = 0.4 + Math.pow(r11(), 0.6) * 0.5; PN.bo.push({ x: r11() * Wa, y: y * Ha, r: Math.max(1, Math.round((1.2 + r11() * 3.8) * sz * (0.5 + y * 0.7))), c: r11i(PNC.length), p: r11() * 6.28, sp: 0.2 + r11() * 0.6 }); }
+    PN.tl = { x: Math.round(Wa * 0.7), y: Math.round(Ha * 0.52), r: Math.max(1, Math.round(2.4 * sz)) };
+    for (n = 0; n < 160; n++) PN.dr.push({ on: false, x: 0, y: 0, s: 1 });
+    for (n = 0; n < 12; n++) PN.ru.push({ on: false, x: 0, y: 0, v: 0, stop: 0, acc: 0, tx: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], ty: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], ti: 0, tn: 0 });
+    for (n = 0; n < 10; n++) PN.tst.push('');
+    for (n = 0; n < 60; n++) pnDrop(PN.fw + 1 + r11() * (Wa - 2 * PN.fw - 3), r11() * (Ha - PN.sill - 2));
+  }
+  function pnDrop(x, y) { var o = PN.dr[PN.dI]; PN.dI = (PN.dI + 1) % PN.dr.length; o.on = true; o.x = Math.round(x); o.y = Math.round(y); o.s = r11() < 0.3 ? 2 : 1; }
+  function pnBokeh(x, y, r, c, al) {               /* a soft round light: two crossed blocks, brighter where they overlap */
+    cx.fillStyle = rgb(c, al); R(x - r, y - r + 1, r * 2 + 1, r * 2 - 1); R(x - r + 1, y - r, r * 2 - 1, r * 2 + 1);
+    if (r > 2) R(x - (r >> 1), y - (r >> 1), (r >> 1) * 2 + 1, (r >> 1) * 2 + 1);
+  }
+  function drawPane(dt) {
+    if (PN.key !== Wa + 'x' + Ha) pnInit();
+    var a = Math.min(1, B * 2.2), sz = PN.sz, wet = S.kind === 'rain' || S.kind === 'thunder', fw = PN.fw, gy = Ha - PN.sill, n, k, i, o, q, x, y, c, dd, mw, mh, my;
+    cx.fillStyle = 'rgba(12,16,26,' + B * 0.4 + ')'; cx.fillRect(0, 0, W, H);
+    for (n = 0; n < PN.bo.length; n++) { o = PN.bo[n]; pnBokeh(o.x, o.y, o.r, PNC[o.c], a * (0.13 + 0.07 * Math.sin(T * o.sp + o.p))); }
+    q = T % 16; pnBokeh(PN.tl.x, PN.tl.y, PN.tl.r, q < 7 ? [120, 230, 140] : q < 9 ? [250, 189, 47] : [251, 73, 52], a * 0.3);
+    o = PN.car;                                     /* a car down the street: two soft headlights one way, two red tail lights the other */
+    if (!o.on) { PN.carNext -= dt * SP; if (PN.carNext <= 0) { o.on = true; o.d = r11() < 0.5 ? 1 : -1; o.c = o.d > 0 ? 0 : 1; o.x = o.d > 0 ? -24 : Wa + 24; o.y = Math.round(Ha * (0.8 + r11() * 0.07)); o.v = (30 + r11() * 25) * sz; } }
+    else {
+      o.x += o.d * o.v * dt * SP; if (o.x < -30 || o.x > Wa + 30) { o.on = false; PN.carNext = 4 + r11() * 7; }
+      c = o.c ? [250, 70, 50] : [255, 240, 200]; k = Math.max(2, Math.round(3.2 * sz)); i = Math.round(7 * sz);
+      cx.fillStyle = rgb(c, a * 0.08); R(o.x - 14, o.y, i + 28, 1);
+      pnBokeh(o.x, o.y, k, c, a * 0.28); pnBokeh(o.x + i, o.y, k, c, a * 0.28);
+    }
+    PN.dAcc += dt * SP * (wet ? 26 : 5);            /* new drops land on the glass */
+    while (PN.dAcc >= 1) { PN.dAcc -= 1; pnDrop(fw + 1 + r11() * (Wa - 2 * fw - 3), r11() * (gy - 2)); }
+    if (r11() < dt * SP * (wet ? 1.4 : 0.4)) {      /* one grows heavy and starts to run */
+      for (k = 0; k < PN.ru.length; k++) if (!PN.ru[k].on) break;
+      dd = PN.dr[r11i(PN.dr.length)];
+      if (k < PN.ru.length && dd.on && dd.y < gy * 0.7) { dd.on = false; o = PN.ru[k]; o.on = true; o.x = dd.x; o.y = dd.y; o.v = (12 + r11() * 22) * sz; o.stop = 0; o.acc = 0; o.tn = 0; o.ti = 0; }
+    }
+    for (n = 0; n < PN.ru.length; n++) {
+      o = PN.ru[n]; if (!o.on) continue;
+      if (o.stop > 0) o.stop -= dt * SP;
+      else {
+        q = o.v * dt * SP; o.y += q; o.x += S.wind * 0.004 * q; o.acc += q;
+        if (r11() < dt * SP * 1.1) o.stop = 0.1 + r11() * 0.5;
+        if (r11() < dt * SP * 1.5) o.x += r11() < 0.5 ? -1 : 1;
+        if (o.acc >= 2) { o.acc -= 2; o.tx[o.ti] = o.x; o.ty[o.ti] = o.y; o.ti = (o.ti + 1) % 10; if (o.tn < 10) o.tn++; if (r11() < 0.12) pnDrop(o.x, o.y - 2); }
+        for (k = 0; k < PN.dr.length; k++) { dd = PN.dr[k]; if (dd.on && Math.abs(dd.x - o.x) <= 1 && dd.y - o.y <= 2 && dd.y - o.y >= -1) { dd.on = false; o.v += 1.5 * sz; } }
+      }
+      if (o.y >= gy - 1 || o.x < fw || o.x > Wa - fw - 2) o.on = false;
+    }
+    cx.fillStyle = rgb([170, 190, 200], a * 0.45);  /* the drops sitting on the glass, the bigger ones with a highlight */
+    for (n = 0; n < PN.dr.length; n++) { o = PN.dr[n]; if (o.on) R(o.x, o.y, o.s, o.s); }
+    cx.fillStyle = rgb([240, 248, 255], a * 0.8);
+    for (n = 0; n < PN.dr.length; n++) { o = PN.dr[n]; if (o.on && o.s === 2) R(o.x, o.y, 1, 1); }
+    for (k = 0; k < 10; k++) PN.tst[k] = rgb([160, 180, 192], a * 0.4 * (1 - k / 10));
+    for (n = 0; n < PN.ru.length; n++) {           /* the running drops and their trails */
+      o = PN.ru[n]; if (!o.on) continue;
+      for (k = 0; k < o.tn; k++) { i = (o.ti - 1 - k + 10) % 10; cx.fillStyle = PN.tst[k]; R(o.tx[i], o.ty[i] - 1, 1, 2); }
+    }
+    cx.fillStyle = rgb([190, 206, 214], a * 0.7); for (n = 0; n < PN.ru.length; n++) { o = PN.ru[n]; if (o.on) R(o.x, o.y - 1, 2, 3); }
+    cx.fillStyle = rgb([250, 252, 255], a * 0.9); for (n = 0; n < PN.ru.length; n++) { o = PN.ru[n]; if (o.on) R(o.x, o.y, 1, 1); }
+    cx.fillStyle = rgb([200, 210, 220], a * 0.04); for (k = 1; k <= 3; k++) R(fw, gy - k * 3, Wa - 2 * fw, k * 3);     /* the glass fogs up a little near the sill */
+    cx.fillStyle = rgb([20, 18, 22], Math.min(1, a * 1.4)); R(0, 0, fw, Ha); R(Wa - fw, 0, fw, Ha); R(0, gy, Wa, Ha - gy + 1);   /* the window frame */
+    cx.fillStyle = rgb([58, 52, 56], a); R(fw - 1, 0, 1, gy); R(Wa - fw, 0, 1, gy); R(0, gy, Wa, 1);
+    x = PN.mx; mw = Math.max(4, Math.round(5 * sz)); mh = Math.max(3, Math.round(4 * sz)); my = gy - mh;       /* a mug on the sill, steaming */
+    cx.fillStyle = rgb([150, 70, 60], a); R(x, my, mw, mh); R(x + mw, my + 1, 2, 1); R(x + mw + 1, my + 1, 1, Math.max(1, mh - 2)); R(x + mw, my + mh - 2, 2, 1);
+    cx.fillStyle = rgb([200, 120, 100], a); R(x, my, mw, 1);
+    for (k = 0; k < 2; k++) {
+      cx.fillStyle = rgb([220, 220, 225], a * (k ? 0.1 : 0.2));
+      for (i = k * 5; i < 5 + k * 5; i++) for (q = 0; q < 2; q++) R(x + (mw >> 1) + Math.sin(T * 1.3 - i * 0.55 + q * 2.1) * (0.5 + i * 0.25) * sz + (q ? 1 : -1), my - 2 - i * 1.6 * sz, 1, 1);
+    }
+  }
+
+  /* fireworks (an extra): rockets climb from behind the scene and burst into peonies, rings, golden willows and crackle that
+     winks out; every half minute or so a quick finale of five. Bursts drift with the wind */
+  var FWK = { key: '' }, FWC = [[[255, 96, 96], [255, 214, 140]], [[110, 190, 255], [235, 248, 255]], [[190, 120, 255], [255, 170, 235]], [[130, 236, 120], [250, 244, 170]], [[250, 186, 80], [255, 236, 170]]];
+  function fwInit() {
+    var n;
+    FWK = { key: Wa + 'x' + Ha, next: 0.4, fin: 16 + r11() * 10, fq: 0, rk: [], bu: [], fl: 0, fc: 0, bI: 0 };
+    for (n = 0; n < 6; n++) FWK.rk.push({ on: false, x: 0, y: 0, vx: 0, vy: 0 });
+    for (n = 0; n < 10; n++) FWK.bu.push({ on: false, t: 0, life: 1, c: 0, ty: 0, n: 0, x: new Float32Array(40), y: new Float32Array(40), vx: new Float32Array(40), vy: new Float32Array(40), k: new Float32Array(40) });
+  }
+  function fwBurst(x, y) {
+    var o = FWK, b = o.bu[o.bI], ty = r11i(4), n = ty === 1 ? 28 : ty === 2 ? 30 : 36, s0 = Ha * (0.2 + r11() * 0.1), j, an, sp;
+    o.bI = (o.bI + 1) % o.bu.length;
+    b.on = true; b.t = 0; b.ty = ty; b.n = n; b.c = ty === 2 ? 4 : r11i(4); b.life = ty === 2 ? 2.8 + r11() * 0.6 : 1.5 + r11() * 0.5;
+    for (j = 0; j < n; j++) {
+      an = j / n * 6.2832 + r11() * 0.2; sp = ty === 1 ? s0 : s0 * (0.4 + r11() * 0.6);
+      b.x[j] = x; b.y[j] = y; b.vx[j] = Math.cos(an) * sp; b.vy[j] = Math.sin(an) * sp; b.k[j] = 0.7 + r11() * 0.3;
+    }
+    o.fl = 1; o.fc = b.c;
+  }
+  function drawFireworks(dt) {
+    if (FWK.key !== Wa + 'x' + Ha) fwInit();
+    var a = Math.min(1, B * 2.4), o = FWK, G = Ha * 0.5, k, i, r, b, f, al, c, h, dr;
+    o.next -= dt * SP; o.fin -= dt * SP;
+    if (o.fin <= 0) { o.fin = 25 + r11() * 15; o.fq = 5; o.next = 0; }
+    if (o.next <= 0) {
+      o.next = o.fq > 0 ? 0.18 + r11() * 0.2 : 1.1 + r11() * 2.6; if (o.fq > 0) o.fq--;
+      for (k = 0; k < o.rk.length; k++) if (!o.rk[k].on) break;
+      if (k < o.rk.length) { r = o.rk[k]; r.on = true; r.x = Wa * (0.1 + r11() * 0.8); r.y = Ha + 2; h = Ha + 2 - Ha * (0.08 + r11() * 0.3); r.vy = -Math.sqrt(2 * G * h); r.vx = (r11() - 0.5) * Ha * 0.06; }
+    }
+    for (k = 0; k < o.rk.length; k++) {             /* rockets: a bright head and a short golden trail, slowing as they climb */
+      r = o.rk[k]; if (!r.on) continue;
+      r.vy += G * dt * SP; r.x += (r.vx + S.wind * 0.1) * dt * SP; r.y += r.vy * dt * SP;
+      if (r.vy >= -Ha * 0.03) { r.on = false; fwBurst(r.x, r.y); continue; }
+      cx.fillStyle = rgb([250, 200, 120], a * 0.5); for (i = 1; i < 4; i++) R(r.x - r.vx * 0.012 * i, r.y - r.vy * 0.025 * i, 1, 1);
+      cx.fillStyle = rgb([255, 244, 214], a * 0.9); R(r.x, r.y, 1, 1);
+    }
+    for (k = 0; k < o.bu.length; k++) {
+      b = o.bu[k]; if (!b.on) continue;
+      b.t += dt * SP; f = b.t / b.life; if (f >= 1) { b.on = false; continue; }
+      dr = Math.max(0, 1 - (b.ty === 2 ? 2.4 : 1.7) * dt * SP); h = G * (b.ty === 2 ? 0.16 : 0.26) * dt * SP;
+      c = FWC[b.c]; al = a * Math.pow(1 - f, 0.6);
+      cx.fillStyle = b.ty === 3 && f > 0.5 ? rgb([255, 250, 235], al) : rgb(mix(c[1], c[0], Math.min(1, f * 3)), al);
+      for (i = 0; i < b.n; i++) {
+        b.vx[i] *= dr; b.vy[i] = b.vy[i] * dr + h; b.x[i] += (b.vx[i] + S.wind * 0.15) * dt * SP; b.y[i] += b.vy[i] * dt * SP;
+        if (f > b.k[i]) continue;
+        if (b.ty === 3 && f > 0.5 && (i * 7 + Math.floor(b.t * 18)) % 3) continue;     /* crackle: they wink on and off at the end */
+        R(b.x[i], b.y[i], 1, 1);
+      }
+      if (b.ty === 2 || f < 0.25) {                 /* willow trails, and a short tail on every star while the burst is fresh */
+        cx.fillStyle = rgb(c[0], al * 0.45);
+        for (i = 0; i < b.n; i++) if (f <= b.k[i]) { R(b.x[i] - b.vx[i] * 0.05, b.y[i] - b.vy[i] * 0.05, 1, 1); if (b.ty === 2) R(b.x[i] - b.vx[i] * 0.1, b.y[i] - b.vy[i] * 0.1 - 1, 1, 1); }
+      }
+    }
+    if (o.fl > 0) { cx.fillStyle = rgb(FWC[o.fc][0], a * 0.035 * o.fl); R(0, 0, Wa, Ha); o.fl -= dt * SP * 5; }   /* the sky lights up for a moment */
+  }
+
   var SCENES = { campfire: drawCampfire, ocean: drawOcean, city: drawCity, waterfall: drawWaterfall, aquarium: drawAquarium, lanterns: drawLanterns, starfield: drawStarfield, code: drawCode, lava: drawLava };
   SCENES.lighthouse = drawLighthouse; SCENES.peaks = drawPeaks; SCENES.jelly = drawJelly; SCENES.volcano = drawVolcano; SCENES.neon = drawNeon;
+  SCENES.train = drawTrain; SCENES.balloons = drawBalloons; SCENES.dunes = drawDunes; SCENES.synth = drawSynth; SCENES.koi = drawKoi; SCENES.pane = drawPane;
 
   function draw(dt, time) {
     B = S.bright / 100; SP = S.speed / 100; A = Math.min(1, B * 1.8); T += dt * SP;
@@ -1398,6 +1987,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     if (S.aurora) drawAurora();
     if (S.shoot) drawShoot(dt);
     if (S.birds) drawBirds(dt);
+    if (S.fireworks) drawFireworks(dt);
     layer(S.tintScene);
     if (SCENES[S.scene]) SCENES[S.scene](dt);
     layer(S.tintWeather);
@@ -1424,7 +2014,9 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
                waterfall: [[58, 112, 116], [30, 74, 84]], aquarium: [[59, 156, 161], [22, 78, 96]], lanterns: [[26, 22, 52], [70, 36, 40]], starfield: [[8, 9, 20], [18, 16, 36]],
                code: [[8, 20, 12], [12, 30, 14]], lava: [[46, 14, 34], [80, 22, 18]], rain: [[52, 66, 80], [28, 38, 48]], snow: [[58, 70, 92], [32, 40, 58]],
                leaves: [[84, 62, 38], [40, 32, 24]], petals: [[86, 62, 84], [40, 30, 46]], sky: [[24, 32, 70], [10, 12, 24]],
-               lighthouse: [[20, 28, 54], [34, 62, 84]], peaks: [[16, 20, 46], [46, 54, 86]], jelly: [[10, 26, 62], [4, 10, 28]], volcano: [[30, 14, 22], [72, 26, 14]], neon: [[24, 16, 44], [12, 10, 24]] };
+               lighthouse: [[20, 28, 54], [34, 62, 84]], peaks: [[16, 20, 46], [46, 54, 86]], jelly: [[10, 26, 62], [4, 10, 28]], volcano: [[30, 14, 22], [72, 26, 14]], neon: [[24, 16, 44], [12, 10, 24]],
+               train: [[18, 22, 44], [16, 28, 42]], balloons: [[44, 52, 100], [190, 120, 100]], dunes: [[22, 22, 50], [60, 40, 52]], synth: [[34, 12, 60], [120, 40, 110]],
+               koi: [[10, 44, 50], [4, 26, 32]], pane: [[18, 22, 34], [40, 32, 44]] };
   var OLC = [[69, 133, 136], [40, 110, 125], [7, 102, 120]], HEAT = [34, 29, 22, 13];
   function themeArt(ax, aw, ah, kind, o, v) {
     var th = S.scene !== 'none' ? S.scene : THEME[S.kind] || 'sky', bg = THBG[S.scene === 'none' && S.kind === 'petals' ? 'petals' : th], sd = o.seed, t = o.ts, wx = kind === 'wind' ? o.wx : 0;
@@ -1557,6 +2149,57 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       }
       D([70, 66, 84], 1, 0, hz, aw, 1);
       for (n = 0; n < 2 + d * 8; n++) { s = sd[n]; q = (t * (1 + s[2]) + s[1]) % 1; e = 1 + Math.round(q * 4); D([131, 165, 152], 0.7 * (1 - q), s[0] * aw - (e >> 1), hz + 2 + Math.round(s[2] * 3), e, 1); }
+    } else if (th === 'train') {                                   /* the viaduct, a train with lit windows crossing it, its smoke */
+      var tdk = ah - 8, ttx = ((t * 14) % (aw + 60)) - 50;
+      for (x = 0; x < aw; x++) { y = Math.round(ah * 0.45 + Math.sin(x * 0.09 + sd[0][0] * 6) * 2); D([30, 36, 56], 1, x, y, 1, ah - y); }
+      D([10, 26, 40], 1, 0, ah - 2, aw, 2);
+      for (n = 0; n < 6; n++) { q = (t * 0.5 + n / 6) % 1; D([150, 150, 168], 0.5 * (1 - q), ttx + 43 - q * 28 + lean * q * 14, tdk - 7 - q * 8, 2 + Math.round(q * 3), 2); }
+      D([42, 40, 46], 1, 0, tdk, aw, 2);
+      for (x = 0; x < aw; x += 8) { D([42, 40, 46], 1, x, tdk + 2, 2, ah - tdk - 4); D([42, 40, 46], 1, x + 2, tdk + 2, 1, 1); D([42, 40, 46], 1, x - 1, tdk + 2, 1, 1); }
+      for (n = 0; n < 5; n++) {
+        x = ttx + n * 9; D([24, 24, 32], 1, x, tdk - 4, n < 4 ? 8 : 10, 4);
+        if (n < 4) { for (q = 0; q < 3; q++) if (hash(n * 3 + q + sd[1][0] * 9) < 0.35 + d * 0.65) D([250, 200, 110], 1, x + 1 + q * 2 + (q ? 1 : 0), tdk - 3, 1, 1); }
+        else { D([24, 24, 32], 1, x + 7, tdk - 6, 1, 2); D([255, 244, 200], 1, x + 9, tdk - 3); D([251, 241, 199], 0.25, x + 10, tdk - 4, 12, 2); }
+      }
+      D([251, 73, 52], 1, 3, tdk - 6, 1, 1); D([24, 24, 32], 1, 3, tdk - 5, 1, 5);
+    } else if (th === 'balloons') {                                /* striped balloons drifting over the hills, a burner flaring */
+      for (n = 0; n < 2 + d * 4; n++) {
+        s = sd[n]; var bnx = Math.round(wrap(s[0] * aw + t * (1 + s[2] * 2) + wx * (6 + s[2] * 8))), bny = Math.round(ah * (0.1 + s[1] * 0.35) + Math.sin(t * 0.7 + n * 2) * 1.2), bnc = BLC[n % BLC.length], bnr = s[2] > 0.5 ? 3 : 2;
+        for (y = 0; y < bnr * 2; y++) { q = y < bnr ? Math.round(Math.sqrt(bnr * bnr - (bnr - y - 0.5) * (bnr - y - 0.5))) : Math.max(1, bnr - (y - bnr)); D(bnc[(y >> 1) & 1], 1, bnx - q, bny + y, q * 2 + 1, 1); }
+        D([120, 76, 44], 1, bnx, bny + bnr * 2 + 1, 1, 1); if (Math.sin(t * 3 + n * 5) > 0.7) D([250, 200, 90], 1, bnx, bny + bnr * 2, 1, 1);
+      }
+      for (x = 0; x < aw; x++) { y = Math.round(ah - 5 + Math.sin(x * 0.12 + sd[0][1] * 6) * 1.6); D([52, 66, 82], 1, x, y, 1, ah - y); y = Math.round(ah - 2.5 + Math.sin(x * 0.2 + 2) * 1.2); D([30, 44, 42], 1, x, y, 1, ah - y); }
+    } else if (th === 'dunes') {                                   /* dunes, a caravan walking the ridge, sand blowing off the crests */
+      var dna = [], dnb = [];
+      for (x = 0; x < aw; x++) { dna[x] = Math.round(ah * 0.62 - dune11(x / aw * 1.6 + sd[0][0]) * ah * 0.24); dnb[x] = Math.round(ah * 0.9 - dune11(x / aw * 2.4 + sd[0][1]) * ah * 0.2); }
+      for (x = 0; x < aw; x++) { q = x / aw * 1.6 + sd[0][0]; D(q - Math.floor(q) < 0.72 ? [100, 76, 66] : [58, 44, 50], 1, x, dna[x], 1, ah - dna[x]); }
+      for (n = 0; n < 4; n++) {
+        x = Math.round(wrap(t * 2.5 + sd[1][0] * aw - n * 7)); y = dna[Math.min(aw - 1, x + 2)];
+        D([30, 22, 28], 1, x, y - 3, 5, 2); D([30, 22, 28], 1, x + 4, y - 5, 1, 2); D([30, 22, 28], 1, x + 1, y - 1, 1, 1); D([30, 22, 28], 1, x + 3, y - 1, 1, 1);
+        if (!n) D([250, 200, 90], 0.6 + 0.4 * Math.sin(t * 5), x + 5, y - 3, 1, 1);
+      }
+      for (x = 0; x < aw; x++) { q = x / aw * 2.4 + sd[0][1]; D(q - Math.floor(q) < 0.72 ? [120, 88, 66] : [66, 46, 42], 1, x, dnb[x], 1, ah - dnb[x]); }
+      for (n = 0; n < 3 + d * 13; n++) { s = sd[n % 16]; q = (t * (0.6 + s[2]) + s[1]) % 1; D([196, 150, 104], 0.8 * (1 - q), wrap(s[0] * aw + q * (4 + lean * 30)), ah * (0.45 + s[2] * 0.4) - q * 2, 1, 1); }
+    } else if (th === 'synth') {                                   /* the striped sun, the neon grid rolling towards you */
+      var shz = Math.round(ah * 0.55), ssr = Math.round(ah * 0.38), sgf = (t * 0.9) % 1;
+      for (n = 0; n < 2 + d * 10; n++) { s = sd[n % 16]; D([235, 219, 230], 0.4 + 0.4 * Math.sin(t * 2 + n), s[0] * aw, s[1] * (shz - 4), 1, 1); }
+      for (y = shz - ssr; y < shz; y++) { q = y - (shz - ssr); if (q > ssr * 0.5 && (q + Math.floor(t * 3)) % 3 === 0) continue; e = Math.round(Math.sqrt(Math.max(0, ssr * ssr - (y - shz + 1) * (y - shz + 1)))); D(mix([255, 222, 110], [255, 64, 150], q / ssr), 1, Math.round(aw / 2) - e, y, e * 2 + 1, 1); }
+      D([14, 6, 30], 1, 0, shz, aw, ah - shz); D([255, 120, 220], 1, 0, shz, aw, 1);
+      for (n = 1; n < 7; n++) { q = n - sgf; y = shz + Math.round((ah - shz + 1) / q); if (y < ah && y > shz) D([255, 70, 200], 0.35 + 0.5 / q, 0, y, aw, 1); }
+      for (n = -6; n <= 6; n++) for (y = shz + 1; y < ah; y++) D([255, 70, 200], 0.5, aw / 2 + n * 9 * (y - shz) / (ah - shz) + lean * (y - shz) * 0.6, y, 1, 1);
+    } else if (th === 'koi') {                                     /* koi circling under lily pads, a ripple now and then */
+      for (n = 0; n < 2 + d * 3; n++) {
+        s = sd[n]; e = n % 2 ? 1 : -1;
+        for (q = 0; q < 5; q++) { c = t * (0.35 + s[2] * 0.25) * e + s[0] * 6.28 - e * q * 1.6 / (aw * 0.42); D(q < 2 ? KCOL[1 + (n % 2)] : KCOL[0], 1, aw * (0.5 + 0.42 * Math.cos(c)) - 1, ah * (0.5 + 0.34 * Math.sin(c)) - 1, q < 4 ? 2 : 1, q < 4 ? 2 : 1); }
+      }
+      q = (t * 0.5) % 1; for (n = 0; n < 12; n++) D([170, 214, 205], 0.8 * (1 - q), aw * 0.42 + Math.cos(n * 0.524) * (1 + q * 7), ah * 0.5 + Math.sin(n * 0.524) * (1 + q * 5), 1, 1);
+      D([58, 104, 50], 1, 2, ah - 6, 7, 4); D([58, 104, 50], 1, 3, ah - 7, 5, 6); D([58, 104, 50], 1, aw - 9, 2, 7, 4); D([58, 104, 50], 1, aw - 8, 1, 5, 6);
+      D([226, 140, 180], 1, 5, ah - 6, 2, 2);
+    } else if (th === 'pane') {                                    /* lights out of focus behind wet glass, drops running down it */
+      for (n = 0; n < 10; n++) { s = sd[n]; c = PNC[n % PNC.length]; x = Math.round(s[0] * aw); y = Math.round(ah * (0.45 + s[1] * 0.5)); e = s[2] > 0.5 ? 2 : 1; q = 0.25 + 0.12 * Math.sin(t * (0.5 + s[2]) + n); D(c, q, x - e, y - e + 1, e * 2 + 1, e * 2 - 1); D(c, q, x - e + 1, y - e, e * 2 - 1, e * 2 + 1); }
+      for (n = 0; n < 4 + d * 22; n++) D([200, 214, 222], 0.55, hash(n * 3.1 + 1) * aw, hash(n * 5.7 + 2) * (ah - 3), 1, 1);
+      for (n = 0; n < 3; n++) { s = sd[n + 10]; q = (t * (0.25 + s[2] * 0.2) + s[1]) % 1; x = Math.round(s[0] * (aw - 6) + lean * q * 4); y = Math.round(q * (ah - 3)); for (e = 1; e < 5; e++) D([170, 190, 200], 0.4 * (1 - e / 5), x, y - e * 2, 1, 2); D([240, 248, 255], 0.9, x, y, 2, 2); }
+      D([20, 18, 22], 1, aw - 4, 0, 4, ah); D([20, 18, 22], 1, 0, ah - 3, aw, 3);
     } else if (th === 'rain') {
       for (n = 0; n < 6 + d * 50; n++) { q = 0.5 + hash(n + 3) * 0.5; y = ((hash(n * 1.7) + t * 1.3 * q) % 1) * (ah + 4) - 2; x = wrap(hash(n * 2.3 + 5) * aw + lean * y * 0.9); for (e = 0; e < 3; e++) D([131, 165, 152], 0.4 + q * 0.6, x - lean * e * 0.9, y - e); }
     } else if (th === 'snow') {
@@ -1578,6 +2221,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     var top = [59, 156, 161], deep = [22, 78, 96];
     if (night) { top = [30, 42, 74]; deep = [12, 16, 30]; }
     if (kind === 'birds') { top = [44, 52, 100]; deep = [210, 124, 86]; }
+    if (kind === 'fireworks') { top = [20, 18, 46]; deep = [8, 8, 20]; }
     if (kind === 'hour') {
       var h = v * 24, df = clamp((h - 5.25) / 1.5) * clamp((18.75 - h) / 1.5), dk = Math.max(0, 1 - Math.min(Math.abs(h - 6), Math.abs(h - 18)) / 1.5);
       top = mix(mix([24, 32, 70], [110, 175, 195], df), [254, 128, 25], dk * 0.8); deep = mix(top, [10, 12, 24], 0.6);
@@ -1617,6 +2261,10 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
         var rk = (n + 1) >> 1, bx2 = Math.round(fb - rk * 5), by2 = Math.round(ah * 0.42 + (n % 2 ? 1 : -1) * rk * 2 + Math.sin(t * 1.5 + n) * 0.6), up = Math.sin(t * 9 + n * 1.3) > 0 ? -1 : 0;
         dot(ax, [251, 241, 199], 0.95, bx2, by2, 1, 1); dot(ax, [251, 241, 199], 0.95, bx2 - 1, by2 + up, 1, 1); dot(ax, [251, 241, 199], 0.95, bx2 + 1, by2 + up, 1, 1);
       }
+    } else if (kind === 'fireworks') {
+      var fwq = (t * 0.6) % 1, fwn = Math.floor(t * 0.6), fwc = FWC[fwn % 4], fwx = aw * (0.22 + 0.2 * hash(fwn)), fwy = ah * 0.42;   /* left of where the knob sits when it is on */
+      if (fwq < 0.25) dot(ax, [255, 236, 190], 0.95, fwx, ah - (ah - fwy) * fwq / 0.25, 1, 2);
+      else { var fwf = (fwq - 0.25) / 0.75, fwr = 1 + fwf * 6; dot(ax, fwc[1], 1 - fwf, fwx, fwy, 1, 1); for (n = 0; n < 12; n++) dot(ax, fwf < 0.3 ? fwc[1] : fwc[0], 1 - fwf * 0.8, fwx + Math.cos(n * 0.5236) * fwr, fwy + Math.sin(n * 0.5236) * fwr + fwf * fwf * 3, 1, 1); }
     } else if (kind === 'shoot') {
       for (n = 0; n < 6; n++) { s = sd[n]; dot(ax, [251, 241, 199], 0.4 + 0.4 * Math.sin(t * 2 + n), s[0] * aw, 1 + s[1] * (ah - 3)); }
       var ph = (t * 0.8) % 1.7;
@@ -1704,7 +2352,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     if (real) hourEl.value = Math.round(hourNow() * 4) / 4;
     hourOut.textContent = hourText(real ? hourNow() : S.hour) + (real ? ' (now)' : '');
   }
-  var EXTRAS = ['fog', 'fireflies', 'aurora', 'shoot', 'birds'], LAYERS = [['scene', 'tintScene'], ['weather', 'tintWeather'], ['extras', 'tintExtras']];
+  var EXTRAS = ['fog', 'fireflies', 'aurora', 'shoot', 'birds', 'fireworks'], LAYERS = [['scene', 'tintScene'], ['weather', 'tintWeather'], ['extras', 'tintExtras']];
   function extrasNow() { return EXTRAS.filter(function (k) { return S[k]; }); }
   function layersNow() { return LAYERS.filter(function (l) { return S[l[1]]; }).map(function (l) { return l[0]; }); }
   function rsecs() { return Math.round(120 * Math.pow(5 / 120, S.rspeed / 100)); }          /* rainbow: seconds for one full loop of colours */

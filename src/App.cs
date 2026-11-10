@@ -117,7 +117,7 @@ static class Config
             var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(text);
             s.weather = (Get(d, "weather") as string) ?? "off"; s.scene = (Get(d, "scene") as string) ?? "none"; s.sky = (Get(d, "sky") as string) ?? "off";
             var ex = Get(d, "extras") as System.Collections.IEnumerable;
-            if (ex != null) foreach (object o in ex) { string e = o as string; if (e == "fog") s.fog = true; else if (e == "fireflies") s.fireflies = true; else if (e == "aurora") s.aurora = true; else if (e == "shoot") s.shoot = true; else if (e == "birds") s.birds = true; }
+            if (ex != null) foreach (object o in ex) { string e = o as string; if (e == "fog") s.fog = true; else if (e == "fireflies") s.fireflies = true; else if (e == "aurora") s.aurora = true; else if (e == "shoot") s.shoot = true; else if (e == "birds") s.birds = true; else if (e == "fireworks") s.fireworks = true; }
             s.amount = Num(Get(d, "amount"), 220); s.speed = Num(Get(d, "speed"), 100); s.bright = Num(Get(d, "brightness"), 35); s.wind = Num(Get(d, "wind"), 15);
             object ck = Get(d, "clock");
             if (ck != null && !(ck is string)) { s.clockReal = false; s.hour = Num(ck, 12); }

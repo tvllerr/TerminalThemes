@@ -2,7 +2,7 @@
 
 Animated pixel-art weather and scenes **behind the text** of Windows Terminal: rain over a city, a campfire in a blizzard, an aurora, an aquarium, code rain, a lava lamp and more. You pick the look in a small picker window; your terminal keeps working exactly as before.
 
-![The picker: a live preview, ten presets and the controls](docs/picker.png)
+![The picker: a live preview, the presets and the controls](docs/picker.png)
 
 - **Light on the PC.** About 0.5% of the graphics card and 0.3% of the processor at 30 frames a second on a mid-range gaming PC, and it stops drawing when the terminal is minimised, covered, on another desktop, or a full-screen game is running.
 - **Nothing to install.** Unzip, run. No services, no admin rights, no background program when no weather terminal is open.
@@ -76,7 +76,7 @@ The first build downloads Microsoft's WebView2 SDK package from nuget.org (a pin
 | `src\Profiles.cs`, `src\Wt.cs` | Reading Windows Terminal's settings and changing one profile without disturbing the rest of the file. |
 | `src\Tab.cs` | The launcher. |
 | `assets\picker.html` | The picker page, with the same effects in JavaScript for the preview. |
-| `assets\presets.json` | The ten presets. |
+| `assets\presets.json` | The built-in presets. |
 
 ## License
 
