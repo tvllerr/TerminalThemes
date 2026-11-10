@@ -19,7 +19,7 @@ if not exist "%OUT%" mkdir "%OUT%"
 
 "%FW%\csc.exe" /nologo /target:exe /optimize+ /platform:x64 /win32icon:"%ROOT%assets\weather.ico" /out:"%OUT%\TerminalThemesTab.exe" "%ROOT%src\Tab.cs" || exit /b 1
 
-for %%F in (picker.html presets.json weather.ico) do copy /y "%ROOT%assets\%%F" "%OUT%\" >nul || exit /b 1
+for %%F in (picker.html presets.json weather.ico Uninstall.cmd) do copy /y "%ROOT%assets\%%F" "%OUT%\" >nul || exit /b 1
 for %%F in (Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.Wpf.dll WebView2Loader.dll WebView2-LICENSE.txt) do copy /y "%ROOT%lib\%%F" "%OUT%\" >nul || exit /b 1
 copy /y "%ROOT%LICENSE" "%OUT%\LICENSE.txt" >nul
 copy /y "%ROOT%README.md" "%OUT%\README.md" >nul

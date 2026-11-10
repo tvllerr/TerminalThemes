@@ -54,7 +54,9 @@ The picture is not a terminal shader. It is an ordinary see-through window that 
 
 ## Uninstall
 
-Open the picker, switch every profile off under **Terminals**, switch off the Start menu entry if you added it, and delete the folder. To also forget your saved look and the settings backups, delete `%LOCALAPPDATA%\TerminalThemes`.
+Double-click **Uninstall.cmd** in the folder and press **Y**. It puts your terminal profiles back the way they were, removes the Start menu entry, deletes your saved looks and the settings backups (`%LOCALAPPDATA%\TerminalThemes`), and then deletes the program's own files. If a themed terminal is still open it asks you to close it first. A taskbar pin, if you made one, you unpin yourself.
+
+By hand instead: open the picker, switch every profile off under **Terminals**, switch off the Start menu entry if you added it, and delete the folder. To also forget your saved look and the settings backups, delete `%LOCALAPPDATA%\TerminalThemes`.
 
 ## Build it yourself
 

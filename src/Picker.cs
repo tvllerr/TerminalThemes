@@ -75,6 +75,64 @@ static class Picker
         return 0;
     }
 
+    /* --uninstall: what Uninstall.cmd runs before it deletes the data folder and this folder. Every profile goes back to how it was, the Start menu
+       entry of this copy goes, and no backdrop or picker of this copy keeps running (they would hold the files). Says nothing when all went well, the
+       script carries on; 1 = a profile still starts through this folder, so the script must stop and delete nothing. */
+    public static int Uninstall()
+    {
+        var failed = new List<string>();
+        if (!UninstallQuiet(failed))
+        {
+            MessageBox(IntPtr.Zero, "Terminal Themes could not be switched off for:\n  " + string.Join("\n  ", failed) + "\n\nThose profiles still start through this folder, so nothing was deleted. Close Windows Terminal's settings (or make settings.json writable) and run Uninstall again.", Title, 0x30);
+            return 1;
+        }
+        return 0;
+    }
+
+    public static bool UninstallQuiet(List<string> failed)
+    {
+        Wt.RemoveAll(failed);
+        if (failed.Count > 0) return false;
+        foreach (string lnk in new[] { Shortcut, OldShortcut })
+            try { if (File.Exists(lnk) && PointsHere(lnk)) File.Delete(lnk); } catch (Exception e) { Paths.Log("uninstall: " + lnk + ": " + e.Message); }
+        StopOthers();
+        return true;
+    }
+
+    /* does a shortcut start something in this folder?  (a second copy of the app elsewhere keeps its own Start menu entry) */
+    static bool PointsHere(string lnkPath)
+    {
+        Type t = Type.GetTypeFromProgID("WScript.Shell"); object shell = Activator.CreateInstance(t);
+        object lnk = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+        try
+        {
+            string target = lnk.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, lnk, null) as string;
+            return !string.IsNullOrEmpty(target) && SameFolder(Path.GetDirectoryName(target), Paths.App);
+        }
+        finally { Marshal.ReleaseComObject(lnk); Marshal.ReleaseComObject(shell); }
+    }
+
+    public static bool SameFolder(string a, string b)
+    {
+        if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
+        return string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /* end the backdrops and the picker that run from this folder's TerminalThemes.exe; never this process, never another copy's */
+    static void StopOthers()
+    {
+        int me = Process.GetCurrentProcess().Id; string exe = Path.Combine(Paths.App, "TerminalThemes.exe");
+        foreach (Process p in Process.GetProcessesByName("TerminalThemes"))
+        {
+            try
+            {
+                if (p.Id == me || !string.Equals(Path.GetFullPath(p.MainModule.FileName), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase)) continue;
+                p.Kill(); p.WaitForExit(3000);
+            }
+            catch (Exception e) { Paths.Log("uninstall: process " + p.Id + ": " + e.Message); }
+        }
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Show()
     {

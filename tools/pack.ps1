@@ -5,7 +5,7 @@ $app = Join-Path $root 'app'
 $version = (Get-Item (Join-Path $app 'TerminalThemes.exe')).VersionInfo.FileVersion -replace '\.0$', ''
 $files = 'TerminalThemes.exe', 'TerminalThemesTab.exe', 'picker.html', 'presets.json', 'weather.ico',
          'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.Wpf.dll', 'WebView2Loader.dll',
-         'README.md', 'LICENSE.txt', 'WebView2-LICENSE.txt'
+         'README.md', 'LICENSE.txt', 'WebView2-LICENSE.txt', 'Uninstall.cmd'
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 $zip = Join-Path $dist "TerminalThemes-$version.zip"

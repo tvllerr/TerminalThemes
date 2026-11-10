@@ -4,6 +4,7 @@
 //                                     (TerminalThemesTab.exe does this for every weather profile)
 //   TerminalThemes.exe --on "name"   switch the weather on for a profile, by its name or guid (--off "name" switches it off); for scripts
 //   TerminalThemes.exe --remove      switch the weather off for every profile (before deleting the folder)
+//   TerminalThemes.exe --uninstall   the same without a message, plus: Start menu entry gone, this copy's backdrops and picker closed (Uninstall.cmd runs it)
 // The backdrop is an ordinary window kept right behind the terminal; the terminal's see-through background lets it show.
 using System;
 using System.Collections.Generic;
@@ -384,6 +385,7 @@ static class Program
             if (a == "--bench") return Bench(args);
             if (a == "--shot") return Shot(args);
             if (a == "--remove") return Picker.RemoveAll();
+            if (a == "--uninstall") return Picker.Uninstall();
             if ((a == "--on" || a == "--off") && args.Length > 1) return Wt.SwitchByName(args[1], a == "--on") ? 0 : 1;
 
             N.SetProcessDpiAwarenessContext(new IntPtr(-4));                                     /* real pixels on every monitor, whatever its scaling */

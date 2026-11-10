@@ -174,6 +174,18 @@ static class ProfilesTests
         failed.Clear(); n = Wt.RemoveAll(failed);
         Check("remove all, writable again: both off, nothing failed", n == 2 && failed.Count == 0 && File.ReadAllText(file) == original);
 
+        /* uninstall: stops with nothing changed while a profile cannot be switched off, and puts everything back once it can */
+        Wt.Switch("stable", g1, true); Wt.Switch("stable", g4, true);
+        File.SetAttributes(file, FileAttributes.ReadOnly);
+        failed.Clear(); bool gone = Picker.UninstallQuiet(failed);
+        File.SetAttributes(file, FileAttributes.Normal);
+        Check("uninstall, read-only: refused, both named, nothing changed", !gone && failed.Contains("Plain") && failed.Contains("Hidden one") && File.ReadAllText(file) == bothOn, string.Join(", ", failed));
+        failed.Clear(); gone = Picker.UninstallQuiet(failed);
+        Check("uninstall, writable again: done, settings are the original", gone && failed.Count == 0 && File.ReadAllText(file) == original);
+        failed.Clear();
+        Check("uninstall, nothing switched on: done, nothing changed", Picker.UninstallQuiet(failed) && File.ReadAllText(file) == original);
+        Check("same folder: case and a trailing backslash do not matter", Picker.SameFolder(@"C:\Apps\TerminalThemes\", @"c:\apps\terminalthemes") && !Picker.SameFolder(@"C:\Apps\TerminalThemes", @"C:\Apps\TerminalThemes2") && !Picker.SameFolder(null, @"C:\Apps"));
+
         /* settings locked by another program for the whole switch */
         using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
