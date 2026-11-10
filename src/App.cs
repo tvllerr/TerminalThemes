@@ -347,6 +347,7 @@ static class Program
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static int RunBackdrop(string[] args)
     {
+            try { Directory.SetCurrentDirectory(Paths.App); } catch { }                         /* never hold on to the folder the tab was opened in */
             IntPtr wt = IntPtr.Zero; uint tab = 0;
             if (args.Length > 0 && uint.TryParse(args[0], out tab) && N.AttachConsole(tab))
             {
@@ -361,12 +362,21 @@ static class Program
             Directory.CreateDirectory(dir);
             if (tab != 0) File.WriteAllText(Path.Combine(dir, tab + ".pid"), guid ?? "");
             bool first; var mutex = new Mutex(true, "TerminalWeather_" + wt.ToInt64(), out first);
-            if (!first) return 0;                                                                /* this window already has its backdrop; it now also watches our tab */
+            if (!first)
+            {
+                /* this window already has its backdrop, which now also watches our tab. Unless that helper is just quitting (its last weather tab closed):
+                   then it lets go of the window in a moment, after deleting the markers, and this tab takes over */
+                bool got; try { got = mutex.WaitOne(3000); } catch (AbandonedMutexException) { got = true; }
+                if (!got) return 0;
+                Directory.CreateDirectory(dir);
+                if (tab != 0) File.WriteAllText(Path.Combine(dir, tab + ".pid"), guid ?? "");
+            }
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.DispatcherUnhandledException += delegate(object s, DispatcherUnhandledExceptionEventArgs e) { Paths.Log("error: " + e.Exception); };
             new Backdrop(wt, tab != 0 ? dir : null, guid);
             app.Run();
+            try { mutex.ReleaseMutex(); } catch { }                                              /* the next tab's helper may be waiting for the window */
             GC.KeepAlive(mutex);
             return 0;
     }

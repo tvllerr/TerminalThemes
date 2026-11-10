@@ -10,6 +10,12 @@ set "ROOT=%~dp0.."
   /r:"%ROOT%\lib\Microsoft.Web.WebView2.Core.dll" /r:"%ROOT%\lib\Microsoft.Web.WebView2.Wpf.dll" ^
   "%ROOT%\src\App.cs" "%ROOT%\src\Fx.cs" "%ROOT%\src\Picker.cs" "%ROOT%\src\Profiles.cs" "%ROOT%\src\Wt.cs" "%~dp0ProfilesTests.cs"
 if errorlevel 1 exit /b 1
+rem the tab launcher and a stand-in wsl.exe that only reports how it was started (the tests run the launcher with it)
+if not exist "%~dp0scratch-tab" mkdir "%~dp0scratch-tab"
+"%FW%\csc.exe" /nologo /target:exe /platform:x64 /out:"%~dp0scratch-tab\TerminalWeatherTab.exe" "%ROOT%\src\Tab.cs"
+if errorlevel 1 exit /b 1
+"%FW%\csc.exe" /nologo /target:exe /platform:x64 /out:"%~dp0scratch-tab\wsl.exe" "%~dp0FakeWsl.cs"
+if errorlevel 1 exit /b 1
 set "TERMINALWEATHER_TEST_ROOT=%~dp0scratch"
 "%~dp0ProfilesTests.exe"
 exit /b %errorlevel%

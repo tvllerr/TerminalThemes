@@ -37,17 +37,38 @@ static class Picker
             }, IntPtr.Zero);
             return 0;
         }
+        /* started from inside a zip, Windows unpacks only this exe: say so instead of failing somewhere deep in the window code */
+        foreach (string f in new[] { "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.Wpf.dll", "WebView2Loader.dll", "picker.html" })
+            if (!File.Exists(Path.Combine(Paths.App, f))) { Paths.Log("picker: " + f + " is missing"); return NotAllHere(); }
         try { Wt.Repair(); } catch (Exception e) { Paths.Log("repair: " + e.Message); }
         /* sharp on every monitor: both lines must run before the first window type loads */
         try { AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges", false); N.SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }
-        int r = Show();
+        int r;
+        try { r = Show(); }
+        catch (Exception e)
+        {
+            if (!(e is FileNotFoundException || e is FileLoadException || e is TypeLoadException || e is BadImageFormatException)) throw;
+            Paths.Log("picker: " + e); return NotAllHere();
+        }
         GC.KeepAlive(mutex);
         return r;
     }
 
+    static int NotAllHere()
+    {
+        MessageBox(IntPtr.Zero, "Terminal Weather's files are not all here. If you opened it from inside the zip, extract the whole folder first, then start it from there.", Title, 0x30);
+        return 1;
+    }
+
     public static int RemoveAll()
     {
-        int n = Wt.RemoveAll();
+        var failed = new List<string>();
+        int n = Wt.RemoveAll(failed);
+        if (failed.Count > 0)
+        {
+            MessageBox(IntPtr.Zero, "Terminal Weather could not be switched off for:\n  " + string.Join("\n  ", failed) + "\n\nThose profiles still start through this folder, so keep it for now. Close Windows Terminal's settings (or make settings.json writable) and run this again.", Title, 0x30);
+            return 1;
+        }
         try { File.Delete(Shortcut); } catch { }
         MessageBox(IntPtr.Zero, "Terminal Weather is switched off for " + (n == 1 ? "1 profile" : n + " profiles") + ".\n\nYou can delete its folder now. Your saved look is in\n" + Paths.Data, Title, 0x40);
         return 0;
@@ -160,14 +181,21 @@ static class Picker
                 var look = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>((string)body);        /* throws on anything that is not a JSON object */
                 string tmp = Paths.Current + ".tmp";
                 File.WriteAllText(tmp, Json(look));
-                if (File.Exists(Paths.Current)) File.Replace(tmp, Paths.Current, null); else File.Move(tmp, Paths.Current);
+                for (int i = 0; ; i++)                     /* a backdrop may be reading the file this very moment */
+                {
+                    try { if (File.Exists(Paths.Current)) File.Replace(tmp, Paths.Current, null); else File.Move(tmp, Paths.Current); break; }
+                    catch (IOException) { if (i >= 5) { try { File.Delete(tmp); } catch { } throw; } Thread.Sleep(40); }
+                }
                 reply["open"] = OpenCount();
             }
             else if (cmd == "open")
             {
-                string guid = body as string;
+                /* { tag, guid } names the profile and its terminal; an older page sent only the guid */
+                string guid = body as string, tag = null; var ob = body as Dictionary<string, object>;
+                if (ob != null) { guid = ob.ContainsKey("guid") ? ob["guid"] as string : null; tag = ob.ContainsKey("tag") ? ob["tag"] as string : null; }
                 if (guid == null || !System.Text.RegularExpressions.Regex.IsMatch(guid, @"^\{[0-9a-fA-F-]{36}\}$")) throw new InvalidOperationException("Switch a terminal profile on first.");
-                Process.Start(new ProcessStartInfo("wt.exe", "-w new new-tab -p \"" + guid + "\"") { UseShellExecute = true });
+                string apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps");
+                Process.Start(new ProcessStartInfo(OpenTarget(tag, apps, Wt.Installs().Count), "-w new new-tab -p \"" + guid + "\"") { UseShellExecute = true });
             }
             else if (cmd == "switch")
             {
@@ -190,6 +218,17 @@ static class Picker
             reply["ok"] = false; reply["error"] = e is InvalidOperationException || e is UnauthorizedAccessException || e is IOException ? e.Message : "That did not work (" + e.Message + ")";
         }
         return Json(reply);
+    }
+
+    /* which program opens a new window of the terminal with this tag. apps = the user's WindowsApps folder, installs = how many terminals have settings.
+       Each Store terminal has its own wt.exe there; plain "wt.exe" is whichever one Windows picks, so it is only used when there is just one. */
+    public static string OpenTarget(string tag, string apps, int installs)
+    {
+        string family = tag == "stable" ? "Microsoft.WindowsTerminal_8wekyb3d8bbwe" : tag == "preview" ? "Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe"
+                      : tag == "canary" ? "Microsoft.WindowsTerminalCanary_8wekyb3d8bbwe" : null;
+        if (family != null && apps != null) { string f = Path.Combine(Path.Combine(apps, family), "wt.exe"); if (File.Exists(f)) return f; }
+        if (installs == 1) return "wt.exe";
+        throw new InvalidOperationException("Open that terminal yourself: Terminal Weather cannot start this copy of Windows Terminal.");
     }
 
     /* ---- Start menu ---- */

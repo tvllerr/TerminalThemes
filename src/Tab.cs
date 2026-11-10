@@ -1,5 +1,6 @@
 // TerminalWeatherTab.exe: the small launcher a weather profile runs.
 //   "...\TerminalWeatherTab.exe" <the profile's own command line>
+//   "...\TerminalWeatherTab.exe" --wsl-home wsl.exe ...   a Linux profile that starts in its Linux home folder (see Home below)
 // It starts the backdrop helper for this tab, then runs the profile's real command in the same tab and stays until that ends.
 using System;
 using System.IO;
@@ -36,28 +37,45 @@ static class Tab
         return all.Substring(i).Trim();
     }
 
-    static bool Start(string cmd, bool inTab, out PROCESS_INFORMATION pi)
+    static bool Start(string cmd, bool inTab, string dir, out PROCESS_INFORMATION pi)
     {
         var si = new STARTUPINFO(); si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
         /* the helper gets no console and none of our handles (0x8 = detached); the real command shares the tab */
-        return CreateProcessW(null, new System.Text.StringBuilder(cmd), IntPtr.Zero, IntPtr.Zero, inTab, inTab ? 0u : 0x8u, IntPtr.Zero, null, ref si, out pi);
+        return CreateProcessW(null, new System.Text.StringBuilder(cmd), IntPtr.Zero, IntPtr.Zero, inTab, inTab ? 0u : 0x8u, IntPtr.Zero, dir, ref si, out pi);
+    }
+
+    static bool Same(string a, string b) { return a != null && b != null && string.Equals(a.TrimEnd('\\'), b.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
+
+    /* "--wsl-home wsl.exe ...": the profile's Linux system should start in its home folder. The terminal only does that itself when wsl.exe is the
+       command, so it gave us the Windows home folder instead; then wsl.exe gets --cd "~". Any other folder was asked for on purpose and is kept. */
+    static string Home(string cmd, string here)
+    {
+        if (!cmd.StartsWith("--wsl-home ")) return cmd;
+        cmd = cmd.Substring(11).TrimStart();
+        if (!Same(here, Environment.GetEnvironmentVariable("USERPROFILE"))) return cmd;
+        int i = 0;
+        if (cmd.StartsWith("\"")) { i = cmd.IndexOf('"', 1); i = i < 0 ? cmd.Length : i + 1; }
+        else { while (i < cmd.Length && cmd[i] != ' ' && cmd[i] != '\t') i++; }
+        return cmd.Substring(0, i) + " --cd \"~\"" + cmd.Substring(i);
     }
 
     static int Main()
     {
         PROCESS_INFORMATION pi;
+        string here = null; try { here = Directory.GetCurrentDirectory(); } catch { }
+        string self = AppDomain.CurrentDomain.BaseDirectory;
         try
         {
-            string helper = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TerminalWeather.exe");
-            if (File.Exists(helper) && Start("\"" + helper + "\" " + GetCurrentProcessId(), false, out pi)) { CloseHandle(pi.thread); CloseHandle(pi.process); }
+            string helper = Path.Combine(self, "TerminalWeather.exe");
+            if (File.Exists(helper) && Start("\"" + helper + "\" " + GetCurrentProcessId(), false, self, out pi)) { CloseHandle(pi.thread); CloseHandle(pi.process); }
         }
         catch { }                                     /* no weather is fine; the terminal must still open */
 
-        string cmd = Rest();
+        string cmd = Home(Rest(), here);
         if (cmd.Length == 0) cmd = Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe";
         keep = delegate(uint type) { return type < 2; };   /* Ctrl+C and Ctrl+Break belong to the program in the tab, not to us */
         SetConsoleCtrlHandler(keep, true);
-        if (!Start(cmd, true, out pi))
+        if (!Start(cmd, true, null, out pi))
         {
             int err = Marshal.GetLastWin32Error();
             Console.Error.WriteLine("Terminal Weather could not start this profile's command (error " + err + "):");
@@ -67,6 +85,8 @@ static class Tab
             return 1;
         }
         CloseHandle(pi.thread);
+        /* the command has its own copy of the folder now; let go of it so the user can delete or rename it while the tab stays open */
+        try { Directory.SetCurrentDirectory(self); } catch { }
         WaitForSingleObject(pi.process, 0xFFFFFFFF);
         uint code; GetExitCodeProcess(pi.process, out code);
         return unchecked((int)code);

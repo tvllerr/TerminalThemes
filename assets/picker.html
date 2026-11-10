@@ -1329,7 +1329,7 @@ pre.out { position: relative; margin: 0; padding: 14px 16px 16px; font: 400 clam
   /* Terminals: one switch per Windows Terminal profile */
   var plist = document.getElementById('plist'), PROFILES = [], termsEl = document.getElementById('terms');
   function firstOn() { for (var i = 0; i < PROFILES.length; i++) if (PROFILES[i].on) return PROFILES[i]; return null; }
-  function openTerm(p) { post('open', p ? p.guid : null).then(function () { say('Opening ' + p.name + '.'); }, oops); }
+  function openTerm(p) { post('open', p ? { tag: p.tag, guid: p.guid } : null).then(function () { say('Opening ' + p.name + '.'); }, oops); }
   function showProfiles(list, bg) {
     PROFILES = list || [];
     if (bg) document.documentElement.style.setProperty('--term', bg);

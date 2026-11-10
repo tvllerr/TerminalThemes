@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -93,8 +94,110 @@ static class Wt
         return true;
     }
 
+    /* a weather profile whose Linux system should open in its home folder:  "<launcher>" --wsl-home wsl.exe ...  (the launcher adds --cd "~" when it runs) */
+    public const string WslHome = "--wsl-home ";
+    /* the profile's own command, without that mark */
+    public static string Unmark(string rest) { return rest != null && rest.StartsWith(WslHome) ? rest.Substring(WslHome.Length).TrimStart() : rest; }
+
     static string Launcher { get { return Path.Combine(Paths.App, TabExe); } }
     static string Wrap(string cmd) { return "\"" + Launcher + "\" " + cmd; }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetLongPathNameW(string shortPath, StringBuilder longPath, uint size);
+    static string Long(string p) { try { var s = new StringBuilder(1024); uint n = GetLongPathNameW(p, s, 1024); return n > 0 && n < 1024 ? s.ToString() : p; } catch { return p; } }
+
+    /* is this copy running from a temporary folder (opened from inside a zip)?  Profiles must never point at a launcher there */
+    public static bool Temporary
+    {
+        get
+        {
+            try
+            {
+                string app = Long(Path.GetFullPath(Paths.App)).TrimEnd('\\') + "\\", tmp = Long(Path.GetFullPath(Path.GetTempPath())).TrimEnd('\\') + "\\";
+                return app.StartsWith(tmp, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+    }
+
+    /* ---- WSL ---- */
+
+    /* the Linux systems installed for this user; tests replace this */
+    public static Func<List<string>> Distros = RegisteredDistros;
+    static List<string> RegisteredDistros()
+    {
+        var o = new List<string>();
+        try
+        {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss"))
+                if (k != null) foreach (string s in k.GetSubKeyNames()) using (var d = k.OpenSubKey(s)) { string n = d == null ? null : d.GetValue("DistributionName") as string; if (!string.IsNullOrEmpty(n)) o.Add(n); }
+        }
+        catch { return new List<string>(); }
+        return o;
+    }
+
+    /* the guid Windows Terminal gives a profile its own makers (Linux, Azure, PowerShell) make: a name-based (version 5) guid of the profile's
+       first name as UTF-16 text, in the terminal's profile namespace. ("Ubuntu" gives {2c4de342-38b7-51cf-b940-2309a097f518}.) */
+    public static Guid GeneratedGuid(string name) { return V5(new Guid("2bde4a90-d05f-401c-9492-e40884ead1d8"), Encoding.Unicode.GetBytes(name)); }
+    static Guid V5(Guid ns, byte[] name)
+    {
+        byte[] n = Order(ns.ToByteArray()), all = new byte[16 + name.Length];
+        n.CopyTo(all, 0); name.CopyTo(all, 16);
+        byte[] h; using (var sha = System.Security.Cryptography.SHA1.Create()) h = sha.ComputeHash(all);
+        var g = new byte[16]; Array.Copy(h, g, 16);
+        g[6] = (byte)((g[6] & 0x0F) | 0x50); g[8] = (byte)((g[8] & 0x3F) | 0x80);
+        return new Guid(Order(g));
+    }
+    /* .NET keeps a guid's first three fields little-endian; the standard byte order is big-endian. Swapping them goes both ways. */
+    static byte[] Order(byte[] b)
+    {
+        var o = (byte[])b.Clone();
+        Array.Reverse(o, 0, 4); Array.Reverse(o, 4, 2); Array.Reverse(o, 6, 2);
+        return o;
+    }
+
+    /* is this command wsl.exe itself (any folder or none)?  Also gives its first word and the rest */
+    public static bool IsWsl(string cmd, out string first, out string args)
+    {
+        first = args = "";
+        if (cmd == null) return false;
+        string c = cmd.TrimStart(), bare; int end;
+        if (c.StartsWith("\"")) { end = c.IndexOf('"', 1); end = end < 0 ? c.Length : end + 1; bare = c.Substring(1, end - 1).TrimEnd('"'); }
+        else { end = 0; while (end < c.Length && c[end] != ' ' && c[end] != '\t') end++; bare = c.Substring(0, end); }
+        first = c.Substring(0, end); args = c.Substring(end).Trim();
+        string file = bare.Substring(bare.LastIndexOfAny(new[] { '\\', '/' }) + 1);
+        return string.Equals(file, "wsl", StringComparison.OrdinalIgnoreCase) || string.Equals(file, "wsl.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /* the folder a profile starts in, as far as settings.json tells: its own, else the shared defaults', else the one the terminal gives its own Linux profiles */
+    static string StartDir(Dictionary<string, object> p, Dictionary<string, object> defs)
+    {
+        if (p != null && p.ContainsKey("startingDirectory")) return p["startingDirectory"] as string;
+        if (defs != null && defs.ContainsKey("startingDirectory")) return defs["startingDirectory"] as string;
+        return (Get(p, "source") as string) == "Windows.Terminal.Wsl" ? "~" : null;
+    }
+
+    const string NoDistro = "The Linux system for this profile was not found. Give the profile its own command line in the terminal's settings, then switch it on.";
+    const string HiddenCmd = "Another app makes this profile, so its command is hidden. Duplicate it in the terminal's settings and switch on the copy.";
+
+    /* what goes after our launcher when this profile is switched on; null (and why) when it cannot be switched on.
+       The terminal turns a starting folder into wsl.exe --cd only while wsl.exe is the command itself, so behind our launcher that has to be done another way. */
+    static string OnCommand(Dictionary<string, object> p, Dictionary<string, object> defs, out string why)
+    {
+        why = null;
+        string own = (Get(p, "commandline") as string) ?? DefaultCommand(p), first, args;
+        if (own == null) { why = (Get(p, "source") as string) == "Windows.Terminal.Wsl" ? NoDistro : HiddenCmd; return null; }
+        if (!IsWsl(own, out first, out args) || args.IndexOf("--cd", StringComparison.Ordinal) >= 0) return own;
+        int t = args.IndexOf('~');
+        if (t >= 0 && (t + 1 == args.Length || args[t + 1] == ' ')) return own;              /* a ~ of its own on the command line: wsl.exe already starts at home */
+        string sd = StartDir(p, defs);
+        if (sd == "~") return WslHome + own;
+        if (sd != null && (sd.StartsWith("~") || (sd.StartsWith("/") && !sd.StartsWith("//"))))
+        {
+            why = "This profile starts in a Linux folder (" + sd + "). Windows Terminal only allows that when the command is wsl.exe itself, so the weather cannot be added. Set its starting directory to ~ or to a Windows-style path and try again.";
+            return null;
+        }
+        return own;                                                                          /* a Windows folder: the launcher passes it on to wsl.exe as it is */
+    }
 
     /* what the terminal runs for a profile that has no "commandline" of its own; null when only the terminal knows */
     static string DefaultCommand(Dictionary<string, object> p)
@@ -102,12 +205,24 @@ static class Wt
         string guid = ((Get(p, "guid") as string) ?? "").ToLowerInvariant(), source = Get(p, "source") as string, name = Get(p, "name") as string;
         if (guid == "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}") return @"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe";
         if (guid == "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}") return @"%SystemRoot%\System32\cmd.exe";
-        if (source == "Windows.Terminal.Wsl" && !string.IsNullOrEmpty(name) && name.IndexOfAny(new[] { ' ', '"' }) < 0) return "wsl.exe -d " + name;
+        if (source == "Windows.Terminal.Wsl")
+        {
+            /* the profile's name may have been changed: trust only a name that is installed, or the installed system the terminal made this profile for */
+            List<string> all = null; try { all = Distros(); } catch { }
+            if (all == null) all = new List<string>();
+            string d = null; Guid g;
+            foreach (string x in all) if (d == null && string.Equals(x, name, StringComparison.OrdinalIgnoreCase)) d = x;
+            if (d == null && Guid.TryParse(guid, out g)) foreach (string x in all) if (d == null && GeneratedGuid(x) == g) d = x;
+            return d != null && d.IndexOfAny(new[] { ' ', '"' }) < 0 ? "wsl.exe -d " + d : null;
+        }
         if (source == "Windows.Terminal.PowershellCore") return "pwsh.exe";
         return null;
     }
 
-    public static List<Profile> List()
+    public static List<Profile> List() { return List(null); }
+
+    /* the same, and the names of terminals whose settings could not be read go into unread */
+    public static List<Profile> List(List<string> unread)
     {
         var o = new List<Profile>();
         foreach (Install ins in Installs())
@@ -122,12 +237,12 @@ static class Wt
                     string cmd = Get(p, "commandline") as string, exe, rest;
                     var r = new Profile { Tag = ins.Tag, Install = ins.Name, Guid = guid, Name = (Get(p, "name") as string) ?? guid, Hidden = Get(p, "hidden") is bool && (bool)Get(p, "hidden") };
                     r.On = IsWrapped(cmd, out exe, out rest);
-                    r.Can = r.On || cmd != null || DefaultCommand(p) != null;
-                    if (!r.Can) r.Why = "Another app makes this profile, so its command is hidden. Duplicate it in the terminal's settings and switch on the copy.";
+                    string why = null; r.Can = r.On || OnCommand(p, defs, out why) != null;
+                    if (!r.Can) r.Why = why;
                     o.Add(r);
                 }
             }
-            catch (Exception e) { Paths.Log("profiles " + ins.Tag + ": " + e.Message); }
+            catch (Exception e) { Paths.Log("profiles " + ins.Tag + ": " + e.Message); if (unread != null) unread.Add(ins.Name); }
         }
         return o;
     }
@@ -186,28 +301,79 @@ static class Wt
         return Num(v, 100).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /* saves the new text over the settings file: a copy of the old file is kept first, and nothing is written unless the result still reads as the same set of profiles */
-    static void Save(Install ins, string before, string after, bool bom)
+    /* saves the new text over the settings file: a copy of the old file is kept first, and nothing is written unless the result still reads as the same set of profiles.
+       false: the terminal (or the user) changed the file since it was read, so nothing was written and the change has to be worked out again */
+    static bool Save(Install ins, string before, string after, bool bom)
     {
-        if (after == before) return;
+        if (after == before) return true;
         Dictionary<string, object> d1, d2;
         int n1 = Profiles(Jsonc.Parse(before) as Dictionary<string, object>, out d1).Count, n2 = Profiles(Jsonc.Parse(after) as Dictionary<string, object>, out d2).Count;
         if (n1 != n2) throw new InvalidOperationException("The change would have damaged the settings file, so nothing was written.");
         string keep = Path.Combine(Paths.Data, "backup"); Directory.CreateDirectory(keep);
-        string first = Path.Combine(keep, ins.Tag + "-settings-before-first-change.json");
-        if (!File.Exists(first)) File.Copy(ins.File, first);
-        File.Copy(ins.File, Path.Combine(keep, ins.Tag + "-settings-before-last-change.json"), true);
+        string first = Path.Combine(keep, ins.Tag + "-settings-before-first-change.json"), last = Path.Combine(keep, ins.Tag + "-settings-before-last-change.json");
+        if (!File.Exists(first)) { File.Copy(ins.File, first); Writable(first); }
+        Writable(last); File.Copy(ins.File, last, true); Writable(last);   /* a copy of a read-only file is read-only too, and would block the next copy */
         byte[] text = new UTF8Encoding(false).GetBytes(after), mark = bom ? new byte[] { 0xEF, 0xBB, 0xBF } : new byte[0];
         var all = new byte[mark.Length + text.Length]; mark.CopyTo(all, 0); text.CopyTo(all, mark.Length);
-        string tmp = ins.File + ".terminalweather-tmp";
-        File.WriteAllBytes(tmp, all);
-        try { File.Replace(tmp, ins.File, null); } catch { File.Copy(tmp, ins.File, true); File.Delete(tmp); }
+        bool bom2; if (ReadText(ins.File, out bom2) != before) return false;
+        WriteSettings(ins.File, all);
+        return true;
+    }
+    static void Writable(string f) { try { if (File.Exists(f) && (File.GetAttributes(f) & FileAttributes.ReadOnly) != 0) File.SetAttributes(f, File.GetAttributes(f) & ~FileAttributes.ReadOnly); } catch { } }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct FILE_INFO { public uint attrs, c1, c2, a1, a2, w1, w2, volume, sizeHigh, sizeLow, links, idHigh, idLow; }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, out FILE_INFO info);
+    static uint Links(string file)
+    {
+        try { using (var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { FILE_INFO i; if (GetFileInformationByHandle(f.SafeFileHandle, out i)) return i.links; } }
+        catch { }
+        return 1;
+    }
+
+    /* puts the new bytes in the settings file. A file that is a link (the user keeps it in a dotfiles folder) is written in place so the link survives;
+       any other file gets a whole new copy swapped in, so the terminal never reads a half-written file */
+    static void WriteSettings(string file, byte[] bytes)
+    {
+        const string Locked = "Windows Terminal's settings file is read-only or protected, so nothing was changed.";
+        try
+        {
+            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0 || Links(file) > 1)
+            {
+                for (int i = 0; ; i++)
+                {
+                    try
+                    {
+                        using (var f = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.Read)) { f.Position = 0; f.Write(bytes, 0, bytes.Length); f.SetLength(bytes.Length); f.Flush(true); }
+                        return;
+                    }
+                    catch (IOException) { if (i >= 5) throw; System.Threading.Thread.Sleep(40); }
+                }
+            }
+            string tmp = file + ".terminalweather-tmp";
+            try
+            {
+                File.WriteAllBytes(tmp, bytes);
+                for (int i = 0; ; i++) { try { File.Replace(tmp, file, null); return; } catch (IOException) { if (i >= 5) throw; System.Threading.Thread.Sleep(40); } }
+            }
+            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+        }
+        catch (UnauthorizedAccessException) { throw new InvalidOperationException(Locked); }
     }
 
     public static void Switch(string tag, string guid, bool on)
     {
+        if (on && Temporary) throw new InvalidOperationException("Terminal Weather is running from a temporary folder (opened from inside a zip?). Extract the whole folder somewhere permanent first, then switch it on.");
         Install ins = null; foreach (Install i in Installs()) if (i.Tag == tag) ins = i;
         if (ins == null) throw new InvalidOperationException("That Windows Terminal is no longer installed.");
+        /* the terminal may rewrite its file at any moment; when it did so while this change was being worked out, start again from what is there now */
+        for (int t = 0; t < 3; t++) if (TrySwitch(ins, guid, on)) return;
+        throw new InvalidOperationException("Windows Terminal's settings kept changing. Try again in a moment.");
+    }
+
+    static bool TrySwitch(Install ins, string guid, bool on)
+    {
+        string tag = ins.Tag;
         bool bom; string before = ReadText(ins.File, out bom), text = before;
         Dictionary<string, object> defs;
         Dictionary<string, object> p = Find(Profiles(Jsonc.Parse(text) as Dictionary<string, object>, out defs), guid);
@@ -221,9 +387,10 @@ static class Wt
         {
             if (!wrapped)
             {
-                string own = cmd ?? DefaultCommand(p);
-                if (own == null) throw new InvalidOperationException("Another app makes this profile, so its command is hidden. Duplicate it in the terminal's settings and switch on the copy.");
+                string why, own = OnCommand(p, defs, out why);
+                if (own == null) throw new InvalidOperationException(why);
                 st["cmd"] = cmd != null ? "wrapped" : "added";
+                if (cmd != null) st["own"] = cmd;
                 text = WtEdit.Set(text, guid, "commandline", Jsonc.Quote(Wrap(own)));
             }
             else if (!string.Equals(exe, Launcher, StringComparison.OrdinalIgnoreCase)) text = WtEdit.Set(text, guid, "commandline", Jsonc.Quote(Wrap(rest)));
@@ -246,8 +413,9 @@ static class Wt
         {
             if (wrapped)
             {
-                if ((Get(st, "cmd") as string) == "added" && rest == DefaultCommand(p)) text = WtEdit.Remove(text, guid, "commandline");
-                else text = WtEdit.Set(text, guid, "commandline", Jsonc.Quote(rest));
+                string own = Unmark(rest);
+                if ((Get(st, "cmd") as string) == "added" && own == DefaultCommand(p)) text = WtEdit.Remove(text, guid, "commandline");
+                else text = WtEdit.Set(text, guid, "commandline", Jsonc.Quote(own));
             }
             /* put back what we changed, unless it was changed again since */
             if (st.ContainsKey("opacity") && Num(Get(p, "opacity"), -1) == 70)
@@ -256,8 +424,9 @@ static class Wt
                 text = (st["useAcrylic"] as string) == "none" ? WtEdit.Remove(text, guid, "useAcrylic") : WtEdit.Set(text, guid, "useAcrylic", Literal(st["useAcrylic"]));
             state.Remove(key);
         }
-        Save(ins, before, text, bom);
+        if (!Save(ins, before, text, bom)) return false;
         SaveState(state);
+        return true;
     }
 
     /* for scripts: the profile is named by its name or its guid */
@@ -276,7 +445,7 @@ static class Wt
     /* the folder was moved: point weather profiles whose launcher is gone at the launcher that is here now */
     public static void Repair()
     {
-        if (!File.Exists(Launcher)) return;
+        if (Temporary || !File.Exists(Launcher)) return;                /* never point profiles at a launcher that is about to be deleted with the temporary folder */
         foreach (Install ins in Installs())
         {
             try
@@ -289,17 +458,25 @@ static class Wt
                     if (string.Equals(exe, Launcher, StringComparison.OrdinalIgnoreCase) || File.Exists(Environment.ExpandEnvironmentVariables(exe))) continue;
                     text = WtEdit.Set(text, guid, "commandline", Jsonc.Quote(Wrap(rest)));
                 }
-                Save(ins, before, text, bom);
+                if (!Save(ins, before, text, bom)) Paths.Log("repair " + ins.Tag + ": the settings changed meanwhile; the next start repairs");
             }
             catch (Exception e) { Paths.Log("repair " + ins.Tag + ": " + e.Message); }
         }
     }
 
     /* switch every weather profile off; returns how many there were */
-    public static int RemoveAll()
+    public static int RemoveAll() { return RemoveAll(null); }
+
+    /* the same; failed gets the profiles that could not be switched off, and the terminals whose settings could not be read */
+    public static int RemoveAll(List<string> failed)
     {
-        int n = 0;
-        foreach (Profile p in List()) if (p.On) { try { Switch(p.Tag, p.Guid, false); n++; } catch (Exception e) { Paths.Log("remove " + p.Name + ": " + e.Message); } }
+        int n = 0; var unread = new List<string>();
+        foreach (Profile p in List(unread)) if (p.On)
+        {
+            try { Switch(p.Tag, p.Guid, false); n++; }
+            catch (Exception e) { Paths.Log("remove " + p.Name + ": " + e.Message); if (failed != null) failed.Add(p.Name); }
+        }
+        if (failed != null) foreach (string u in unread) failed.Add(u + " (settings could not be read)");
         return n;
     }
 }
