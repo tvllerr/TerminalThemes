@@ -17,7 +17,7 @@ using Microsoft.Win32;
 
 static class Xp
 {
-    public sealed class Set { public bool on; public int solid = 78; public bool hide; }     /* solid: how much of the window stays, in percent; hide: a solid base under the picture */
+    public sealed class Set { public bool on; public int solid = 78; public bool hide, own; }     /* solid: how much of the window stays, in percent; hide: a solid base under the picture; own: a look of its own (explorer-look.json) instead of the terminal's */
     public const int SolidMin = 50, SolidMax = 95;
     public const string WinClass = "CabinetWClass", RunValue = "TerminalThemesExplorer";
 
@@ -40,14 +40,15 @@ static class Xp
             object v;
             if (d.TryGetValue("on", out v) && v is bool) s.on = (bool)v;
             if (d.TryGetValue("hide", out v) && v is bool) s.hide = (bool)v;
+            if (d.TryGetValue("own", out v) && v is bool) s.own = (bool)v;
             if (d.TryGetValue("solid", out v) && v != null) s.solid = Clamp(Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture));
         }
         catch { return new Set(); }
         return s;
     }
     public static int Clamp(double solid) { return double.IsNaN(solid) ? 78 : (int)Math.Max(SolidMin, Math.Min(SolidMax, Math.Round(solid))); }
-    public static string Text(Set s) { return "{\"on\":" + (s.on ? "true" : "false") + ",\"solid\":" + Clamp(s.solid) + ",\"hide\":" + (s.hide ? "true" : "false") + "}"; }
-    public static Dictionary<string, object> Row(Set s) { return new Dictionary<string, object> { { "on", s.on }, { "solid", Clamp(s.solid) }, { "hide", s.hide } }; }
+    public static string Text(Set s) { return "{\"on\":" + (s.on ? "true" : "false") + ",\"solid\":" + Clamp(s.solid) + ",\"hide\":" + (s.hide ? "true" : "false") + ",\"own\":" + (s.own ? "true" : "false") + "}"; }
+    public static Dictionary<string, object> Row(Set s) { return new Dictionary<string, object> { { "on", s.on }, { "solid", Clamp(s.solid) }, { "hide", s.hide }, { "own", s.own }, { "light", Light() } }; }
     static Set Read() { try { return File.Exists(Paths.Explorer) ? Parse(File.ReadAllText(Paths.Explorer)) : new Set(); } catch { return null; } }     /* null: it could not be read just now */
     public static Set Load() { return Read() ?? new Set(); }
     public static void Save(Set s)

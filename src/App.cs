@@ -93,6 +93,7 @@ static class Paths
     public static string Presets { get { return Path.Combine(App, "presets.json"); } }
     public static string Run { get { return Path.Combine(Data, "run"); } }
     public static string Explorer { get { return Path.Combine(Data, "explorer.json"); } }
+    public static string ExplorerLook { get { return Path.Combine(Data, "explorer-look.json"); } }     /* File Explorer's own look, in the same form as current.json */
     public static void Log(string s) { try { File.AppendAllText(Path.Combine(Run, "helper.log"), DateTime.Now.ToString("s") + " " + s + "\r\n"); } catch { } }
 
     /* The app was called Terminal Weather before, and kept its data in a folder of that name. The first start of this version brings that folder along, once:
@@ -164,6 +165,12 @@ static class Config
     }
 
     public static Settings LoadCurrent() { return Parse(CurrentText()); }
+    /* what the File Explorer windows show: their own look once "Same look as the terminal" is off, else the terminal's */
+    public static Settings LoadExplorer()
+    {
+        try { if (Xp.Cur.own && File.Exists(Paths.ExplorerLook)) return Parse(ReadAll(Paths.ExplorerLook)); } catch { }
+        return LoadCurrent();
+    }
 
     public static Settings Parse(string text)
     {
@@ -234,7 +241,7 @@ sealed class Backdrop
             slow.Tick += delegate { Housekeeping(); }; slow.Start();
             try
             {
-                watch = new FileSystemWatcher(Paths.Data, "current.json") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
+                watch = new FileSystemWatcher(Paths.Data, xpl ? "*.json" : "current.json") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
                 FileSystemEventHandler h = delegate { win.Dispatcher.BeginInvoke(new Action(Reload)); };
                 watch.Changed += h; watch.Created += h; watch.Renamed += delegate { win.Dispatcher.BeginInvoke(new Action(Reload)); };
                 watch.EnableRaisingEvents = true;
@@ -248,7 +255,7 @@ sealed class Backdrop
     void Reload()
     {
         if (quitting) return;
-        fx.S = Config.LoadCurrent(); fps = fx.S.fps;
+        fx.S = xpl ? Config.LoadExplorer() : Config.LoadCurrent(); fps = fx.S.fps;
         double op, r, g, b;
         if (xpl)
         {

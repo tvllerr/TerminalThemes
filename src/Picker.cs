@@ -210,7 +210,7 @@ static class Picker
         {
             { "presets", FromJson(ReadOr(Paths.Presets, "{\"presets\":[]}")) }, { "current", FromJson(Config.CurrentText()) },
             { "bg", Wt.PreviewBackground(all) }, { "profiles", ProfileRows(all) }, { "terminal", Wt.Installs().Count > 0 },
-            { "win11", Wt.Windows11 }, { "shortcut", File.Exists(Shortcut) }, { "version", Paths.Version }, { "mine", MineList() }, { "explorer", Xp.Row(Xp.Load()) }
+            { "win11", Wt.Windows11 }, { "shortcut", File.Exists(Shortcut) }, { "version", Paths.Version }, { "mine", MineList() }, { "explorer", Xp.Row(Xp.Load()) }, { "explorerLook", ExplorerLook() }
         };
     }
 
@@ -218,6 +218,12 @@ static class Picker
 
     const int MineMax = 30, MineName = 28;
     static string MinePath { get { return Path.Combine(Paths.Data, "my-presets.json"); } }
+    /* File Explorer's own look for the page, or null while it uses the terminal's */
+    static object ExplorerLook()
+    {
+        try { if (Xp.Load().own && File.Exists(Paths.ExplorerLook)) return FromJson(File.ReadAllText(Paths.ExplorerLook)); } catch { }
+        return null;
+    }
     static bool IsNum(object v) { return v is int || v is long || v is decimal || v is double; }
     static string NameOf(object preset) { return (string)((Dictionary<string, object>)preset)["name"]; }
 
@@ -329,6 +335,20 @@ static class Picker
         return n;
     }
 
+    /* a look (JSON text of one object) into its file, swapped in whole: a backdrop may be reading the file this very moment */
+    public static void WriteLook(string path, string text)
+    {
+        var look = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(text);        /* throws on anything that is not a JSON object */
+        if (look == null) throw new InvalidOperationException("?");
+        string tmp = path + ".tmp";
+        File.WriteAllText(tmp, Json(look));
+        for (int i = 0; ; i++)
+        {
+            try { if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path); break; }
+            catch (IOException) { if (i >= 5) { try { File.Delete(tmp); } catch { } throw; } Thread.Sleep(40); }
+        }
+    }
+
     static string Answer(string message)
     {
         var reply = new Dictionary<string, object>();
@@ -339,15 +359,13 @@ static class Picker
             string cmd = m["cmd"] as string; object body = m.ContainsKey("body") ? m["body"] : null;
             if (cmd == "apply")
             {
-                var look = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>((string)body);        /* throws on anything that is not a JSON object */
-                string tmp = Paths.Current + ".tmp";
-                File.WriteAllText(tmp, Json(look));
-                for (int i = 0; ; i++)                     /* a backdrop may be reading the file this very moment */
-                {
-                    try { if (File.Exists(Paths.Current)) File.Replace(tmp, Paths.Current, null); else File.Move(tmp, Paths.Current); break; }
-                    catch (IOException) { if (i >= 5) { try { File.Delete(tmp); } catch { } throw; } Thread.Sleep(40); }
-                }
+                WriteLook(Paths.Current, (string)body);
                 reply["open"] = OpenCount();
+            }
+            else if (cmd == "applyx")                     /* File Explorer's own look */
+            {
+                WriteLook(Paths.ExplorerLook, (string)body);
+                reply["on"] = Xp.Load().on;
             }
             else if (cmd == "open")
             {
@@ -375,6 +393,12 @@ static class Picker
                 var b = (Dictionary<string, object>)body; Xp.Set x = Xp.Load();
                 if (b.ContainsKey("on")) x.on = b["on"] is bool && (bool)b["on"];
                 if (b.ContainsKey("hide")) x.hide = b["hide"] is bool && (bool)b["hide"];
+                if (b.ContainsKey("own"))
+                {
+                    bool own = b["own"] is bool && (bool)b["own"];
+                    if (own && !x.own) WriteLook(Paths.ExplorerLook, Config.CurrentText());      /* it starts out as the look it has been showing: the terminal's */
+                    x.own = own;
+                }
                 if (b.ContainsKey("solid") && IsNum(b["solid"])) x.solid = Xp.Clamp(Convert.ToDouble(b["solid"], System.Globalization.CultureInfo.InvariantCulture));
                 reply["explorer"] = Xp.Row(Xp.Apply(x));
             }

@@ -58,6 +58,8 @@ The picker has a **File Explorer** panel. Switch on **Theme File Explorer window
 
 - File Explorer has no see-through setting of its own, so each window is faded as a whole: file names and icons fade a little along with the background. **See-through** sets how much.
 - **Hide what is behind** puts a solid base under the picture, so the desktop and other windows do not show through an Explorer window.
+- The preview has two tabs, **Terminal** and **File Explorer**: the second shows the look the way an Explorer window shows it.
+- To give File Explorer a different look from the terminal, pick the **File Explorer** tab and press **Apply to File Explorer only** (or switch **Same look as the terminal** off). Each tab then holds its own look, and **Apply** and **Live** go to the tab you are on. **Use the terminal's look again** undoes it.
 - Nothing is installed into Explorer and none of its files are changed. A small helper (`TerminalThemes.exe --explorer`) starts with Windows while the switch is on, to look after new Explorer windows.
 - Switching it off makes every window solid again, stops the helper and removes its start-up entry. `--remove` and Uninstall do the same.
 

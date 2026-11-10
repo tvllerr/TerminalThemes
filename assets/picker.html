@@ -59,6 +59,39 @@ h1 { margin: 0; font: 700 30px/1.1 var(--display); color: var(--yellow); text-wr
 .tab { background: var(--term); color: var(--fg); padding: 4px 12px; border-radius: 5px 5px 0 0; margin-bottom: -7px; padding-bottom: 9px; white-space: nowrap; }
 .tabs .sp { flex: 1; }
 .tabs .wc { letter-spacing: 8px; color: var(--faint); }
+/* the preview's two tabs: the terminal, and the same picture as a File Explorer window shows it (the whole window faded a little, on Explorer's own colour) */
+.tab { cursor: pointer; }
+.tab.idle { background: transparent; color: var(--dim); }
+.tab.idle:hover { color: var(--fg); background: rgba(255,255,255,.05); }
+.tab:focus-visible { outline: 1px solid var(--yellow); outline-offset: -2px; }
+.win.xp { --term: #191919; }
+.win.xp.lt { --term: #f3f3f3; }
+.win.xp pre.out { display: none; }
+.xpm { display: none; position: relative; flex-direction: column; min-height: 400px; opacity: var(--xsolid, .78); font: 400 12.5px/1.3 "Segoe UI", system-ui, sans-serif; color: #e4e4e4; cursor: default; }
+.win.xp .xpm { display: flex; }
+.win.xp.lt .xpm { color: #1b1b1b; }
+.win.dock .xpm { min-height: 0; height: 100%; }
+.xbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: rgba(128,128,128,.09); border-bottom: 1px solid rgba(128,128,128,.22); }
+.xnav { letter-spacing: 9px; opacity: .7; }
+.xaddr, .xfind { padding: 4px 10px; border-radius: 4px; background: rgba(128,128,128,.16); white-space: nowrap; overflow: hidden; }
+.xaddr { flex: 1; }
+.xfind { width: 24%; opacity: .6; }
+.xbody { display: flex; flex: 1; min-height: 0; }
+.xside { display: flex; flex-direction: column; gap: 2px; width: 150px; padding: 8px 6px; border-right: 1px solid rgba(128,128,128,.22); }
+.xside span { padding: 4px 10px; border-radius: 4px; white-space: nowrap; }
+.xside .on { background: rgba(128,128,128,.24); }
+.xside hr { width: 100%; border: 0; border-top: 1px solid rgba(128,128,128,.22); margin: 5px 0; }
+.xlist { flex: 1; min-width: 0; padding: 6px 8px; }
+.xrow { display: grid; grid-template-columns: minmax(120px, 2.2fr) 1.3fr 1.2fr .7fr; gap: 8px; padding: 4px 8px; border-radius: 4px; white-space: nowrap; }
+.xrow span { overflow: hidden; text-overflow: ellipsis; }
+.xrow span:last-child { text-align: right; }
+.xrow.xh { opacity: .65; border-bottom: 1px solid rgba(128,128,128,.22); border-radius: 0; margin-bottom: 3px; }
+.xrow.sel { background: rgba(98,160,234,.22); }
+.xrow i { display: inline-block; vertical-align: -2px; margin-right: 8px; }
+.xrow i.fo { width: 15px; height: 11px; border-radius: 2px; background: #e8b339; box-shadow: inset 0 3px 0 #f5cf6b; }
+.xrow i.fi { width: 11px; height: 14px; margin-left: 2px; margin-right: 10px; border-radius: 1px; background: #d8d8d8; box-shadow: inset -3px 3px 0 #a9a9a9; }
+.xstat { padding: 5px 14px; border-top: 1px solid rgba(128,128,128,.22); opacity: .65; font-size: 11.5px; }
+@media (max-width: 620px) { .xside, .xfind { display: none; } .xrow { grid-template-columns: 1fr 1fr; } .xrow span:nth-child(n+3) { display: none; } }
 .stage { position: relative; min-height: 400px; }
 /* the docked preview: once the big one scrolls away, the same terminal rides along the top (shorter), so every control can be judged while you move it */
 html { scroll-padding-top: calc(var(--dockh) + 70px); }
@@ -210,6 +243,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
 /* ---- my own presets ---- */
 .lab .mk { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
 .lab [hidden] { display: none; }
+.go [hidden] { display: none; }
 .lab .save { flex: none; padding: 2px 12px; border: 1px dashed rgba(134,213,197,.5); border-radius: 99px; background: rgba(134,213,197,.07); color: var(--mint); font: 600 11.5px var(--mono); letter-spacing: 0; text-transform: none; cursor: pointer;
   transition: background .15s, color .15s, transform .15s, box-shadow .15s; }
 .lab .save:hover { background: rgba(134,213,197,.17); border-style: solid; color: #f2fffb; transform: translateY(-1px); box-shadow: 0 0 14px -3px var(--glow); }
@@ -266,7 +300,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   <div class="left">
   <div id="slot">
   <div class="win" id="win">
-    <div class="tabs"><span class="tab" id="tabname">Terminal</span><span>+</span><span class="sp"></span><span class="pv">preview follows you</span><span class="wc">_ □ ×</span></div>
+    <div class="tabs" role="tablist"><span class="tab" id="tabname" role="tab" tabindex="0" aria-selected="true" title="The look as your terminal shows it">Terminal</span><span class="tab idle" id="tabx" role="tab" tabindex="0" aria-selected="false" title="The look as a File Explorer window shows it">File Explorer</span><span>+</span><span class="sp"></span><span class="pv">preview follows you</span><span class="wc">_ □ ×</span></div>
     <div class="stage">
       <canvas id="fx" aria-hidden="true"></canvas>
 <pre class="out"><span class="g">PS</span> <span class="b">~\projects&gt;</span> <span class="y">ls</span>
@@ -285,6 +319,22 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
 <span class="a">??</span> todo.md
 
 <span class="g">PS</span> <span class="b">~\projects&gt;</span> <span class="cur"></span></pre>
+      <div class="xpm" aria-hidden="true">
+        <div class="xbar"><span class="xnav">&larr;&rarr;&uarr;</span><span class="xaddr">Home &rsaquo; projects</span><span class="xfind">Search projects</span></div>
+        <div class="xbody">
+          <div class="xside"><span>Home</span><span>Gallery</span><hr><span>Desktop</span><span>Downloads</span><span>Documents</span><span>Pictures</span><span>Music</span><hr><span class="on">projects</span><span>This PC</span></div>
+          <div class="xlist">
+            <div class="xrow xh"><span>Name</span><span>Date modified</span><span>Type</span><span>Size</span></div>
+            <div class="xrow"><span><i class="fo"></i>photos</span><span>today 09:12</span><span>File folder</span><span></span></div>
+            <div class="xrow"><span><i class="fo"></i>scripts</span><span>today 08:40</span><span>File folder</span><span></span></div>
+            <div class="xrow"><span><i class="fi"></i>backup.zip</span><span>yesterday 21:05</span><span>Compressed folder</span><span>1.2 GB</span></div>
+            <div class="xrow sel"><span><i class="fi"></i>notes.txt</span><span>today 10:31</span><span>Text Document</span><span>4 KB</span></div>
+            <div class="xrow"><span><i class="fi"></i>readme.md</span><span>monday 17:48</span><span>Markdown file</span><span>2 KB</span></div>
+            <div class="xrow"><span><i class="fi"></i>todo.md</span><span>today 10:02</span><span>Markdown file</span><span>1 KB</span></div>
+          </div>
+        </div>
+        <div class="xstat">6 items &nbsp;&middot;&nbsp; 1 item selected &nbsp;4 KB</div>
+      </div>
     </div>
   </div>
   </div>
@@ -297,6 +347,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   <div class="go">
     <button class="btn big" type="button" id="apply">Apply to terminal</button>
     <label class="sw" title="Send every change to the terminal right away"><span class="tank mini" data-tank="live"><input type="checkbox" id="live" value="live"></span>Live</label>
+    <button class="btn" type="button" id="xonly" hidden>Apply to File Explorer only</button>
     <button class="btn" type="button" id="open">Open a themed terminal</button>
     <span id="status" role="status"></span>
     <code id="cfg" hidden></code>
@@ -417,9 +468,10 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     </section>
 
     <section class="panel wide" id="xpl">
-      <div class="lab"><span>File Explorer</span><span class="hint">the same look behind your folders</span></div>
+      <div class="lab"><span>File Explorer</span><span class="hint">a look behind your folders too</span></div>
       <div class="row">
         <label class="sw"><span class="tank mini" data-tank="live"><input type="checkbox" id="xp-on" value="xp-on"></span>Theme File Explorer windows</label>
+        <label class="sw" title="On: File Explorer shows whatever the terminal has. Off: it keeps a look of its own; pick the File Explorer tab on the preview to change it"><span class="tank mini" data-tank="live"><input type="checkbox" id="xp-same" value="xp-same" checked></span>Same look as the terminal</label>
         <label class="sw" title="A solid base under the picture, so the desktop and the windows behind an Explorer window do not show through it"><span class="tank mini" data-tank="live"><input type="checkbox" id="xp-hide" value="xp-hide"></span>Hide what is behind</label>
       </div>
       <div class="grp"><div class="lab"><label for="xp-see">See-through</label><output id="o-xp-see"></output></div><div class="tank" data-tank="bright"><input type="range" id="xp-see" min="5" max="50" step="1" value="22"></div></div>
@@ -2373,15 +2425,20 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     return JSON.stringify(mix);
   }
   /* Live: while the switch is on, every change goes to the terminal a moment after it settles (at most ~8 a second) */
-  var liveT = 0, liveSent = null, liveReady = false, base = null, statMsg = false;
+  var liveT = 0, liveReady = false, base = null, statMsg = false;
+  /* Two looks: the terminal's and, once "Same look as the terminal" is off, File Explorer's own. The tab on the preview says which one the controls hold.
+     sent = the look each of them has now (as mixNow() writes it); work = what was on the controls when its tab was left */
+  var onX = false, xOwn = false, xOn = false, xFirst = null, sent = { t: null, x: null }, work = { t: null, x: null };
+  function tgt() { return onX && xOwn ? 'x' : 't'; }
   function liveSend(again) {
     liveT = 0;
     if (!S.live || !liveReady) return;
-    var body = mixNow();
-    if (body === liveSent) return;
-    post('apply', body).then(function (r) {
-      liveSent = body; due();
-      say(r.open ? 'Live: ' + terms(r.open) + (r.open === 1 ? ' follows' : ' follow') + ' along.' : 'Live is on. Open a themed terminal to see it.');
+    var body = mixNow(), to = tgt();
+    if (body === sent[to]) return;
+    post(to === 'x' ? 'applyx' : 'apply', body).then(function (r) {
+      sent[to] = body; due();
+      if (to === 'x') say(r.on ? 'Live: File Explorer follows along.' : 'Live is on. Switch File Explorer on to see it.');
+      else say(r.open ? 'Live: ' + terms(r.open) + (r.open === 1 ? ' follows' : ' follow') + ' along.' : 'Live is on. Open a themed terminal to see it.');
     }, function (e) { if (!again) liveT = setTimeout(function () { liveSend(true); }, 400); else oops(e); });
   }
   function liveKick() { if (S.live && liveReady && !liveT) liveT = setTimeout(liveSend, 120); }
@@ -2536,9 +2593,9 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   /* the look on the screen is not the one the terminal has: a small light on Apply, and a quiet line while nothing else is being said. With Live on every change goes out by itself */
   function due() {
     if (!liveReady || !host) return;
-    var d = !S.live && mixNow() !== (liveSent || base);
+    var d = !S.live && mixNow() !== sent[tgt()];
     applyBtn.classList.toggle('dirty', d);
-    if (!statMsg) { statusEl.textContent = d ? 'Not on the terminal yet.' : ''; statusEl.className = d ? 'idle' : ''; }
+    if (!statMsg) { statusEl.textContent = d ? (tgt() === 'x' ? 'Not on File Explorer yet.' : 'Not on the terminal yet.') : ''; statusEl.className = d ? 'idle' : ''; }
   }
   var host = window.chrome && window.chrome.webview, waits = {}, seq = 0;
   if (host) host.addEventListener('message', function (e) {
@@ -2554,13 +2611,79 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   function oops(e) { say((e && e.message) || GONE, true); }
   function terms(n) { return n === 1 ? 'your themed terminal' : 'your ' + n + ' themed terminals'; }
   applyBtn.addEventListener('click', function () {
-    var body = mixNow();
-    post('apply', body).then(function (r) {
-      liveSent = body; due();
+    var body = mixNow(), to = tgt();
+    post(to === 'x' ? 'applyx' : 'apply', body).then(function (r) {
+      sent[to] = body; due();
       applyBtn.classList.remove('sent'); void applyBtn.offsetWidth; applyBtn.classList.add('sent');
-      say(r.open ? 'Applied to ' + terms(r.open) + '.' : 'Saved. Open a themed terminal to see it.');
+      if (to === 'x') say(r.on ? 'Applied to File Explorer.' : 'Saved. Switch File Explorer on to see it.');
+      else say((r.open ? 'Applied to ' + terms(r.open) + '.' : 'Saved. Open a themed terminal to see it.') + (xOn && !xOwn ? ' File Explorer has it too.' : ''));
     }, oops);
   });
+
+  /* The preview's two tabs. While File Explorer uses the terminal's look, the tab only changes what the picture is shown behind.
+     Once it has a look of its own, each tab keeps its own controls: leaving a tab remembers them, coming back puts them on again */
+  var winEl = document.getElementById('win'), tabT = document.getElementById('tabname'), tabX = document.getElementById('tabx'), onlyBtn = document.getElementById('xonly'), xSend = null;
+  onlyBtn.addEventListener('click', function () {
+    if (!xSend) return;
+    if (xOwn) { xSend({ own: false }, function () { return 'File Explorer shows the terminal\'s look again.'; }); return; }
+    var body = mixNow();
+    xSend({ own: true }).then(function (r) {             /* first it gets a look of its own (xState moves the controls over to it), then this look goes to it alone */
+      if (!r || !xOwn) return;
+      post('applyx', body).then(function (r2) {
+        sent.x = body; due();
+        applyBtn.classList.remove('sent'); void applyBtn.offsetWidth; applyBtn.classList.add('sent');
+        say(r2.on ? 'Applied to File Explorer only. The terminal keeps its look.' : 'Saved for File Explorer only. Switch File Explorer on to see it.');
+      }, oops);
+    });
+  });
+  function loadMix(c) {
+    applyMix(rowOf(c)); pick('fps', c.fps || 30);
+    if (typeof c.clock === 'number') { hourEl.value = c.clock; fire(hourEl, 'input'); pick('clock', 'hand'); }
+  }
+  function names() {
+    applyBtn.textContent = onX && xOwn ? 'Apply to File Explorer' : onX && xOn ? 'Apply to both' : 'Apply to terminal';
+    /* on the File Explorer tab: one press gives it this look and leaves the terminal alone; once it has a look of its own, the same button takes it back to the terminal's */
+    onlyBtn.hidden = !onX || !xSend;
+    onlyBtn.textContent = xOwn ? 'Use the terminal\'s look again' : 'Apply to File Explorer only';
+    onlyBtn.title = xOwn ? 'File Explorer shows whatever the terminal has again' : 'File Explorer gets this look and keeps it; the terminal stays as it is';
+    document.getElementById('open').hidden = onX;
+    tabX.title = xOwn ? 'File Explorer has a look of its own: this tab shows and changes it' : 'The look as a File Explorer window shows it';
+  }
+  function showTab(x) {
+    if (x === onX) return;
+    if (xOwn) work[tgt()] = mixNow();
+    onX = x;
+    winEl.classList.toggle('xp', x); tabT.classList.toggle('idle', x); tabX.classList.toggle('idle', !x);
+    tabT.setAttribute('aria-selected', x ? 'false' : 'true'); tabX.setAttribute('aria-selected', x ? 'true' : 'false');
+    if (xOwn) {
+      var to = tgt();
+      if (work[to]) loadMix(JSON.parse(work[to]));
+      else if (to === 'x' && xFirst) { loadMix(xFirst); sent.x = mixNow(); xFirst = null; }      /* first look at it: what File Explorer has now */
+    }
+    names(); due(); redraw();
+  }
+  [[tabT, false], [tabX, true]].forEach(function (p) {
+    p[0].addEventListener('click', function () { showTab(p[1]); });
+    p[0].addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showTab(p[1]); } });
+  });
+  function xSolid(pct) { winEl.style.setProperty('--xsolid', (pct / 100).toFixed(2)); }
+  /* what the helper says about File Explorer: at the start, and after every change in its panel */
+  function xState(x, first) {
+    var own = !!x.own;
+    xOn = !!x.on; xSolid(x.solid); winEl.classList.toggle('lt', !!x.light);
+    if (first) { xOwn = own; xFirst = (own && TW && TW.explorerLook) || null; }
+    else if (own !== xOwn) {
+      xOwn = own; xFirst = null;
+      if (own) {                                       /* a look of its own from now on: it starts as the one it has been showing, the terminal's */
+        sent.x = sent.t;
+        if (onX) work.t = sent.t; else work.x = sent.t;
+      } else {                                         /* the terminal's look again: the controls hold that one */
+        if (onX && work.t) loadMix(JSON.parse(work.t));
+        work.t = work.x = sent.x = null;
+      }
+    }
+    names(); due();
+  }
 
   /* Terminals: one switch per Windows Terminal profile */
   var plist = document.getElementById('plist'), PROFILES = [], termsEl = document.getElementById('terms');
@@ -2611,21 +2734,26 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   });
   /* File Explorer: its windows faded a little, with the same backdrop behind them. The helper does the work; this is its switch */
   (function () {
-    var box = document.getElementById('xpl'), on = document.getElementById('xp-on'), hide = document.getElementById('xp-hide'),
+    var box = document.getElementById('xpl'), on = document.getElementById('xp-on'), hide = document.getElementById('xp-hide'), same = document.getElementById('xp-same'),
         see = document.getElementById('xp-see'), out = document.getElementById('o-xp-see'), last = TW && TW.explorer, timer = 0;
     if (!last) { box.hidden = true; return; }         /* plain preview in a browser, or an older helper */
-    function show(x, keepSlider) {
-      on.checked = !!x.on; hide.checked = !!x.hide;
+    function show(x, keepSlider, first) {
+      on.checked = !!x.on; hide.checked = !!x.hide; same.checked = !x.own;
       if (!keepSlider) { see.value = 100 - x.solid; out.textContent = see.value + '%'; }
+      xState(x, first);
     }
     function send(body, msg, keepSlider) {
-      post('explorer', body).then(function (r) { last = r.explorer; show(last, keepSlider); if (msg) say(msg(last)); }, function (e) { show(last); oops(e); });
+      return post('explorer', body).then(function (r) { last = r.explorer; show(last, keepSlider); if (msg) say(msg(last)); return r; }, function (e) { show(last); oops(e); return null; });
     }
-    show(last);
+    xSend = send;
+    show(last, false, true);
     on.addEventListener('change', function () { send({ on: on.checked }, function (x) { return x.on ? 'File Explorer is themed now.' : 'File Explorer is back to normal.'; }); });
     hide.addEventListener('change', function () { send({ hide: hide.checked }); });
+    same.addEventListener('change', function () {
+      send({ own: !same.checked }, function (x) { return x.own ? 'File Explorer keeps a look of its own now. Pick its tab on the preview to change it.' : 'File Explorer shows the terminal\'s look again.'; });
+    });
     see.addEventListener('input', function () {
-      out.textContent = see.value + '%'; clearTimeout(timer);
+      out.textContent = see.value + '%'; xSolid(100 - see.value); clearTimeout(timer);
       timer = setTimeout(function () { send({ solid: 100 - see.value }, null, true); }, 120);
     });
   })();
@@ -2883,6 +3011,6 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     };
   })();
 
-  syncHour(); showMix(); liveReady = true; base = TW && TW.current ? mixNow() : null; due(); requestAnimationFrame(frame);
+  syncHour(); showMix(); liveReady = true; base = TW && TW.current ? mixNow() : null; sent.t = base; due(); requestAnimationFrame(frame);
 })();
 </script>

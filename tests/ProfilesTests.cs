@@ -280,7 +280,7 @@ static class ProfilesTests
         Check("explorer: a setting is read", a.on && a.solid == 64 && a.hide, Xp.Text(a));
         Check("explorer: solid is kept between 50 and 95", Xp.Parse("{\"solid\":3}").solid == 50 && Xp.Parse("{\"solid\":100}").solid == 95 && Xp.Parse("{\"solid\":\"x\"}").solid == 78 && Xp.Clamp(double.NaN) == 78);
         Check("explorer: rubbish is the defaults", !Xp.Parse("nonsense").on && !Xp.Parse("[1,2]").on && !Xp.Parse("{\"on\":\"yes\"}").on);
-        Check("explorer: text round trip", Xp.Text(Xp.Parse(Xp.Text(a))) == "{\"on\":true,\"solid\":64,\"hide\":true}", Xp.Text(a));
+        Check("explorer: text round trip", Xp.Text(Xp.Parse(Xp.Text(a))) == "{\"on\":true,\"solid\":64,\"hide\":true,\"own\":false}", Xp.Text(a));
         try { File.Delete(Paths.Explorer); } catch { }
         Check("explorer: no file is the defaults", !Xp.Load().on && Xp.Load().solid == 78);
         Xp.Save(a);
@@ -327,6 +327,19 @@ static class ProfilesTests
         Xp.Apply(new Xp.Set { on = true });
         Xp.Apply(new Xp.Set { on = false, solid = 60 });
         Check("explorer: switched off: saved, entry gone", !Xp.Load().on && Xp.Load().solid == 60 && Xp.AutostartNow() == null);
+        /* a look of its own */
+        Check("explorer: own look is off unless said", !Xp.Parse("{\"on\":true}").own && Xp.Parse("{\"own\":true}").own && Xp.Text(new Xp.Set { own = true }).EndsWith(",\"own\":true}"));
+        Picker.WriteLook(Paths.Current, "{\"weather\":\"rain\",\"scene\":\"ocean\"}");
+        try { File.Delete(Paths.ExplorerLook); } catch { }
+        Xp.Cur = new Xp.Set { on = true, own = true };
+        Check("explorer: own look asked for but no file yet: the terminal's", Config.LoadExplorer().scene == "ocean");
+        Picker.WriteLook(Paths.ExplorerLook, "{\"weather\":\"snow\",\"scene\":\"koi\"}");
+        Check("explorer: its own look is used, the terminal's is untouched", Config.LoadExplorer().scene == "koi" && Config.LoadCurrent().scene == "ocean" && !File.Exists(Paths.ExplorerLook + ".tmp"));
+        Xp.Cur = new Xp.Set { on = true };
+        Check("explorer: same look as the terminal: its own file is ignored", Config.LoadExplorer().scene == "ocean");
+        bool threw = false; try { Picker.WriteLook(Paths.ExplorerLook, "[1,2]"); } catch { threw = true; }
+        Check("explorer: a look that is not an object is refused, the file stays", threw && Config.Parse(File.ReadAllText(Paths.ExplorerLook)).scene == "koi");
+        Xp.Cur = new Xp.Set(); File.Delete(Paths.ExplorerLook); File.Delete(Paths.Current);
         File.Delete(Paths.Explorer); Xp.Off(false);
         Check("explorer: off with no setting file writes none", !File.Exists(Paths.Explorer));
         try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\TerminalThemesTest", false); } catch { }
