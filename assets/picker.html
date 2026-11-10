@@ -1,4 +1,4 @@
-<title>Terminal Weather</title>
+<title>Terminal Themes</title>
 <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABZ0lEQVR42u2bMUtCURiGbxoJCVF/oKl/4CpBjg7pGG4RUaCuImiTCtGaQiHhFo3V0FgQrf0DpyY3XRIaKkf5vuEePrw3bt7n3b7LOYdzHr73PWe5nocQirNW9Ie76/bvMh/44KQpzpyIewcAIPYZoD3fHTwu9YErh/t0AAAAMNeqa8DL1o+o98aS2XPnS9S5RkrUzdZE1O2zTToAAAD4RxmgPa+lPa8VNc/TAQAAgH8GDEfTSG2wfP8m6l4xSwcAAAB/+A74uEmKevvoO9Ketq6PBQBABvhLez7oTHAp6IygAwAAAFsGBJ0JVk9b73Xr+lgAAGSA1Nr6hu+E4eWnqHeqaTU/3A279nd8+yTqfilPBwAAAAu8A1yed+n9oW4anymcmzxMBwAAAOFmgNXzLk+7ZL3HtazjsQAAyIBwtVu7EvXrxWmk1scCACADwpXVk9Z7fNFMwQIA8PhnyOOfISwAAIQQiqVmGS5Wf1W/IXgAAAAASUVORK5CYII=">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cascadia+Mono:wght@400;600&family=Pixelify+Sans:wght@500;700&display=swap">
 <style>
@@ -255,11 +255,11 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
 <canvas id="amb" width="48" height="30" aria-hidden="true"></canvas>
 <div class="wrap">
   <div class="head">
-    <h1>Terminal Weather</h1>
-    <p class="lead">Pick a look, then press <b>Apply to terminal</b>. Or switch <b>Live</b> on and every open weather terminal follows as you change things.</p>
-    <p class="note" id="n-none" hidden>No terminal profile has the weather yet. <button class="link" type="button" id="goterm">Switch one on</button> to see it behind your text.</p>
-    <p class="note" id="n-noterm" hidden>Windows Terminal was not found on this PC. Terminal Weather draws behind Windows Terminal, so install that first (it is free in the Microsoft Store), then open this window again.</p>
-    <p class="note" id="n-win10" hidden>This PC runs Windows 10. There the terminal can only be see-through with a blur, so the weather looks soft instead of sharp. Windows 11 shows it crisp.</p>
+    <h1>Terminal Themes</h1>
+    <p class="lead">Pick a look, then press <b>Apply to terminal</b>. Or switch <b>Live</b> on and every open themed terminal follows as you change things.</p>
+    <p class="note" id="n-none" hidden>No terminal profile is themed yet. <button class="link" type="button" id="goterm">Switch one on</button> to see it behind your text.</p>
+    <p class="note" id="n-noterm" hidden>Windows Terminal was not found on this PC. Terminal Themes draws behind Windows Terminal, so install that first (it is free in the Microsoft Store), then open this window again.</p>
+    <p class="note" id="n-win10" hidden>This PC runs Windows 10. There the terminal can only be see-through with a blur, so the picture looks soft instead of sharp. Windows 11 shows it crisp.</p>
   </div>
 
   <div class="tube none" id="tube" aria-hidden="true"><i></i></div>
@@ -297,7 +297,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   <div class="go">
     <button class="btn big" type="button" id="apply">Apply to terminal</button>
     <label class="sw" title="Send every change to the terminal right away"><span class="tank mini" data-tank="live"><input type="checkbox" id="live" value="live"></span>Live</label>
-    <button class="btn" type="button" id="open">Open a weather terminal</button>
+    <button class="btn" type="button" id="open">Open a themed terminal</button>
     <span id="status" role="status"></span>
     <code id="cfg" hidden></code>
   </div>
@@ -409,11 +409,11 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     </section>
 
     <section class="panel wide" id="terms">
-      <div class="lab"><span>Terminals</span><span class="hint">which Windows Terminal profiles get the weather</span></div>
+      <div class="lab"><span>Terminals</span><span class="hint">which Windows Terminal profiles are themed</span></div>
       <div class="plist" id="plist"></div>
       <p class="foot" id="p-none" hidden>No profiles found.</p>
-      <p class="foot">Switching a profile on makes it start through Terminal Weather and, if it was solid, makes its background a little see-through. Switching it off puts it back the way it was. New tabs pick the change up; tabs that are already open keep what they had.</p>
-      <div class="row"><label class="sw"><span class="tank mini" data-tank="live"><input type="checkbox" id="shortcut" value="shortcut"></span>Show Terminal Weather in the Start menu</label></div>
+      <p class="foot">Switching a profile on makes it start through Terminal Themes and, if it was solid, makes its background a little see-through. Switching it off puts it back the way it was. New tabs pick the change up; tabs that are already open keep what they had.</p>
+      <div class="row"><label class="sw"><span class="tank mini" data-tank="live"><input type="checkbox" id="shortcut" value="shortcut"></span>Show Terminal Themes in the Start menu</label></div>
     </section>
   </div>
 
@@ -2371,7 +2371,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     if (body === liveSent) return;
     post('apply', body).then(function (r) {
       liveSent = body; due();
-      say(r.open ? 'Live: ' + terms(r.open) + (r.open === 1 ? ' follows' : ' follow') + ' along.' : 'Live is on. Open a weather terminal to see it.');
+      say(r.open ? 'Live: ' + terms(r.open) + (r.open === 1 ? ' follows' : ' follow') + ' along.' : 'Live is on. Open a themed terminal to see it.');
     }, function (e) { if (!again) liveT = setTimeout(function () { liveSend(true); }, 400); else oops(e); });
   }
   function liveKick() { if (S.live && liveReady && !liveT) liveT = setTimeout(liveSend, 120); }
@@ -2540,15 +2540,15 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     if (!host) return Promise.reject(new Error(''));
     return new Promise(function (ok, bad) { var id = ++seq; waits[id] = [ok, bad]; host.postMessage({ id: id, cmd: cmd, body: body === undefined ? null : body }); });
   }
-  var GONE = 'That did not reach the terminal. Close this window and open Terminal Weather again.';
+  var GONE = 'That did not reach the terminal. Close this window and open Terminal Themes again.';
   function oops(e) { say((e && e.message) || GONE, true); }
-  function terms(n) { return n === 1 ? 'your weather terminal' : 'your ' + n + ' weather terminals'; }
+  function terms(n) { return n === 1 ? 'your themed terminal' : 'your ' + n + ' themed terminals'; }
   applyBtn.addEventListener('click', function () {
     var body = mixNow();
     post('apply', body).then(function (r) {
       liveSent = body; due();
       applyBtn.classList.remove('sent'); void applyBtn.offsetWidth; applyBtn.classList.add('sent');
-      say(r.open ? 'Applied to ' + terms(r.open) + '.' : 'Saved. Open a weather terminal to see it.');
+      say(r.open ? 'Applied to ' + terms(r.open) + '.' : 'Saved. Open a themed terminal to see it.');
     }, oops);
   });
 
@@ -2576,7 +2576,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       inp.addEventListener('change', function () {
         inp.disabled = true;
         post('switch', { tag: p.tag, guid: p.guid, on: inp.checked }).then(function (r) {
-          say(inp.checked ? p.name + ' has the weather now. Open a new tab or window to see it.' : p.name + ' is back to normal.');
+          say(inp.checked ? p.name + ' is themed now. Open a new tab or window to see it.' : p.name + ' is back to normal.');
           showProfiles(r.profiles, r.bg);
         }, function (e) { inp.checked = !inp.checked; inp.disabled = false; oops(e); });
       });
@@ -2597,7 +2597,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   document.getElementById('goterm').addEventListener('click', function () { termsEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   document.getElementById('shortcut').addEventListener('change', function () {
     var el = this;
-    post('shortcut', el.checked).then(function (r) { el.checked = !!r.shortcut; say(r.shortcut ? 'Terminal Weather is in the Start menu.' : 'Removed from the Start menu.'); }, function (e) { el.checked = !el.checked; oops(e); });
+    post('shortcut', el.checked).then(function (r) { el.checked = !!r.shortcut; say(r.shortcut ? 'Terminal Themes is in the Start menu.' : 'Removed from the Start menu.'); }, function (e) { el.checked = !el.checked; oops(e); });
   });
   document.getElementById('open').addEventListener('click', function () {
     var on = firstOn();

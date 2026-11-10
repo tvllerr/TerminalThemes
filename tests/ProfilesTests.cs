@@ -1,5 +1,5 @@
 // Switching profiles on and off, run against a made-up settings file in a scratch folder (never the real one).
-// run-profiles.cmd sets TERMINALWEATHER_TEST_ROOT to that folder before starting this.
+// run-profiles.cmd sets TERMINALTHEMES_TEST_ROOT to that folder before starting this.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -139,7 +139,7 @@ static class ProfilesTests
         Check("wsl: and off again", File.ReadAllText(file) == withDefaults);
 
         /* a profile that was switched on before the mark existed still switches off, and the moved-folder repair keeps the mark */
-        string moved = WtEdit.Set(WslSample, "{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}", "commandline", Jsonc.Quote("\"C:\\No Such Folder\\TerminalWeatherTab.exe\" --wsl-home wsl.exe -d MyDistro"));
+        string moved = WtEdit.Set(WslSample, "{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}", "commandline", Jsonc.Quote("\"C:\\No Such Folder\\TerminalThemesTab.exe\" --wsl-home wsl.exe -d MyDistro"));
         File.WriteAllText(file, moved);
         Wt.Repair();
         Check("wsl: repair keeps the home mark", Cmd(file, "{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}") == L + "--wsl-home wsl.exe -d MyDistro", Cmd(file, "{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}"));
@@ -152,7 +152,7 @@ static class ProfilesTests
 
     static void SaveTests(string file, string launcher)
     {
-        string original = Sample.Replace("\r\n", "\n"), g1 = "{11111111-1111-1111-1111-111111111111}", g4 = "{44444444-4444-4444-4444-444444444444}", tmp = file + ".terminalweather-tmp";
+        string original = Sample.Replace("\r\n", "\n"), g1 = "{11111111-1111-1111-1111-111111111111}", g4 = "{44444444-4444-4444-4444-444444444444}", tmp = file + ".terminalthemes-tmp";
         File.WriteAllText(file, original);
 
         /* read-only settings: a clear refusal, nothing changed, nothing left behind */
@@ -258,10 +258,80 @@ static class ProfilesTests
         if (Directory.Exists(held)) try { Directory.Delete(held); } catch { }
     }
 
+    /* the app was called Terminal Weather before: profiles that still start through the launcher's old name, and the data folder of the old name */
+    static void RenameTests(string file, string launcher, string root)
+    {
+        string original = Sample.Replace("\r\n", "\n"), g4 = "{44444444-4444-4444-4444-444444444444}", own = "cmd.exe /k echo \"old\"";
+        string oldHere = Path.Combine(Paths.App, Wt.OldTabExe), elsewhere = Path.Combine(root, "other copy"), oldThere = Path.Combine(elsewhere, Wt.OldTabExe);
+        Func<string, string> with = delegate(string exe) { return WtEdit.Set(original, g4, "commandline", Jsonc.Quote("\"" + exe + "\" " + own)); };
+        string mine = with(launcher);
+
+        /* this folder's launcher under its old name, and the old file is still there: the profile moves to the new launcher */
+        File.WriteAllText(oldHere, ""); File.WriteAllText(file, with(oldHere));
+        Check("old name: a profile on the old launcher counts as on", Find(g4).On);
+        Wt.Repair();
+        Check("old name: repair moves this folder's old launcher to the new one", File.ReadAllText(file) == mine, Cmd(file, g4));
+        Wt.Repair();
+        Check("old name: a second repair changes nothing", File.ReadAllText(file) == mine);
+        File.Delete(oldHere);
+
+        /* the old launcher of another copy that is still there: left alone, and it still switches off */
+        Directory.CreateDirectory(elsewhere); File.WriteAllText(oldThere, ""); File.WriteAllText(file, with(oldThere));
+        Wt.Repair();
+        Check("old name: another copy's launcher that exists is left alone", File.ReadAllText(file) == with(oldThere), Cmd(file, g4));
+        Wt.Switch("stable", g4, false);
+        Check("old name: switching it off leaves its own command", Cmd(file, g4) == own, Cmd(file, g4));
+        /* that copy is gone: the profile comes here */
+        File.Delete(oldThere); File.WriteAllText(file, with(oldThere));
+        Wt.Repair();
+        Check("old name: a launcher that is gone is replaced by the one here", File.ReadAllText(file) == mine, Cmd(file, g4));
+        /* switching on a profile that is already on through the other copy points it here as well */
+        File.WriteAllText(oldThere, ""); File.WriteAllText(file, with(oldThere));
+        Wt.Switch("stable", g4, true);
+        Check("old name: switching on again points at the launcher here", Cmd(file, g4) == "\"" + launcher + "\" " + own, Cmd(file, g4));
+        Wt.Switch("stable", g4, false);
+        File.Delete(oldThere); File.WriteAllText(file, original);
+
+        /* ---- the data folder of the old name ---- */
+        string old = Path.Combine(root, "mig-old"), neu = Path.Combine(root, "mig-new"), look = "{\"scene\":\"koi\"}";
+        Action fill = delegate
+        {
+            if (Directory.Exists(old)) Directory.Delete(old, true);
+            if (Directory.Exists(neu)) Directory.Delete(neu, true);
+            Directory.CreateDirectory(Path.Combine(old, "backup")); Directory.CreateDirectory(Path.Combine(old, @"run\77")); Directory.CreateDirectory(Path.Combine(old, "WebView2"));
+            File.WriteAllText(Path.Combine(old, "current.json"), look); File.WriteAllText(Path.Combine(old, "my-presets.json"), "[]"); File.WriteAllText(Path.Combine(old, "profiles.json"), "{\"a\":1}");
+            File.WriteAllText(Path.Combine(old, @"backup\stable-settings-before-first-change.json"), "first");
+            File.WriteAllText(Path.Combine(old, @"WebView2\cache.bin"), "x"); File.WriteAllText(Path.Combine(old, @"run\helper.log"), "log");
+        };
+        Func<string, string> read = delegate(string f) { string p = Path.Combine(neu, f); return File.Exists(p) ? File.ReadAllText(p) : null; };
+        Func<bool> kept = delegate { return read("current.json") == look && read("my-presets.json") == "[]" && read("profiles.json") == "{\"a\":1}" && read(@"backup\stable-settings-before-first-change.json") == "first"; };
+
+        fill(); File.WriteAllText(Path.Combine(old, @"run\77\999999999.pid"), "");                       /* the marker of a tab that is long gone */
+        Check("old data: moved when nothing of the old version runs", Paths.Migrate(old, neu) == "moved" && !Directory.Exists(old) && kept() && read(@"WebView2\cache.bin") == "x");
+        Check("old data: nothing to do the second time", Paths.Migrate(old, neu) == null && kept());
+
+        fill(); File.WriteAllText(Path.Combine(old, @"run\77\" + System.Diagnostics.Process.GetCurrentProcess().Id + ".pid"), "");   /* a tab of the old version is still open */
+        Check("old data: copied while an old terminal is open", Paths.Migrate(old, neu) == "copied" && kept());
+        Check("old data: the copy leaves the old folder as it was", File.ReadAllText(Path.Combine(old, "current.json")) == look && File.Exists(Path.Combine(old, @"WebView2\cache.bin")) && File.Exists(Path.Combine(old, @"run\helper.log")));
+        Check("old data: the copy takes no cache and no run files", !Directory.Exists(Path.Combine(neu, "WebView2")) && !Directory.Exists(Path.Combine(neu, "run")));
+        Check("old data: no half-made folder is left", Directory.GetDirectories(root, "mig-new.moving*").Length == 0);
+
+        /* a later start: the new folder is there, so the old one is not looked at again */
+        File.WriteAllText(Path.Combine(old, "current.json"), "{\"scene\":\"lava\"}");
+        Check("old data: an existing new folder is never overwritten", Paths.Migrate(old, neu) == null && kept());
+
+        /* no tab open, but another program keeps a file of the old folder busy: the move fails, so it is copied */
+        fill();
+        using (new FileStream(Path.Combine(old, @"WebView2\cache.bin"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Check("old data: copied when the old folder is busy", Paths.Migrate(old, neu) == "copied" && kept() && Directory.Exists(old));
+        Check("old data: no old folder, nothing to do", Paths.Migrate(Path.Combine(root, "mig-none"), Path.Combine(root, "mig-none-new")) == null && !Directory.Exists(Path.Combine(root, "mig-none-new")));
+        Directory.Delete(old, true); Directory.Delete(neu, true); Directory.Delete(elsewhere, true);
+    }
+
     static int Main()
     {
-        string root = Environment.GetEnvironmentVariable("TERMINALWEATHER_TEST_ROOT");
-        if (string.IsNullOrEmpty(root) || Paths.Local != root) { Console.WriteLine("TERMINALWEATHER_TEST_ROOT is not set; refusing to run."); return 2; }
+        string root = Environment.GetEnvironmentVariable("TERMINALTHEMES_TEST_ROOT");
+        if (string.IsNullOrEmpty(root) || Paths.Local != root) { Console.WriteLine("TERMINALTHEMES_TEST_ROOT is not set; refusing to run."); return 2; }
         string dir = Path.Combine(root, @"Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState"), file = Path.Combine(dir, "settings.json");
         if (Directory.Exists(root)) Directory.Delete(root, true);
         Directory.CreateDirectory(dir); Directory.CreateDirectory(Paths.Run);
@@ -311,7 +381,7 @@ static class ProfilesTests
             Check("a user's own opacity survives switching off" + tag, File.ReadAllText(file) == WtEdit.Set(original, "{11111111-1111-1111-1111-111111111111}", "opacity", "45"));
 
             /* the folder moved: a profile pointing at a launcher that is gone gets the launcher that is here */
-            string gone = "\"C:\\No Such Folder\\TerminalWeatherTab.exe\" cmd.exe /k echo \"moved\"";
+            string gone = "\"C:\\No Such Folder\\TerminalThemesTab.exe\" cmd.exe /k echo \"moved\"";
             File.WriteAllText(file, WtEdit.Set(original, "{44444444-4444-4444-4444-444444444444}", "commandline", Jsonc.Quote(gone)));
             Wt.Repair();
             Check("repair points at the launcher here" + tag, File.ReadAllText(file) == WtEdit.Set(original, "{44444444-4444-4444-4444-444444444444}", "commandline", Jsonc.Quote("\"" + launcher + "\" cmd.exe /k echo \"moved\"")));
@@ -335,6 +405,7 @@ static class ProfilesTests
         SaveTests(file, launcher);
         OpenTargetTests(root);
         TabTests(root);
+        RenameTests(file, launcher, root);
 
         /* a copy of this PC's real settings, when the caller put one next to the test */
         string real = Path.Combine(Paths.App, "real-settings.json");

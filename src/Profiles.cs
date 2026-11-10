@@ -1,5 +1,5 @@
 // Which Windows Terminal profiles have the weather, and switching it on and off for one of them.
-// "On" means the profile's command line starts with our launcher:  "...\TerminalWeatherTab.exe" <the profile's own command>
+// "On" means the profile's command line starts with our launcher:  "...\TerminalThemesTab.exe" <the profile's own command>
 // Only that profile's "commandline", "opacity" and "useAcrylic" are ever touched (see Wt.cs); the rest of settings.json stays as it is.
 using System;
 using System.Collections.Generic;
@@ -11,7 +11,9 @@ using System.Web.Script.Serialization;
 
 static class Wt
 {
-    public const string TabExe = "TerminalWeatherTab.exe";
+    public const string TabExe = "TerminalThemesTab.exe";
+    /* the launcher's name while the app was called Terminal Weather: a profile that still starts through it counts as ours */
+    public const string OldTabExe = "TerminalWeatherTab.exe";
     public sealed class Install { public string Tag, Name, File; }
     public sealed class Profile { public string Tag, Install, Guid, Name, Why; public bool On, Can, Hidden; }
 
@@ -82,14 +84,14 @@ static class Wt
         return null;
     }
 
-    /* is this command line one of ours?  "<somewhere>\TerminalWeatherTab.exe" <rest> */
+    /* is this command line one of ours?  "<somewhere>\TerminalThemesTab.exe" <rest>  (or the launcher's old name) */
     public static bool IsWrapped(string cmd, out string launcher, out string rest)
     {
         launcher = rest = null;
         if (cmd == null || !cmd.StartsWith("\"")) return false;
         int q = cmd.IndexOf('"', 1); if (q < 0) return false;
         string exe = cmd.Substring(1, q - 1);
-        if (!exe.EndsWith("\\" + TabExe, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!exe.EndsWith("\\" + TabExe, StringComparison.OrdinalIgnoreCase) && !exe.EndsWith("\\" + OldTabExe, StringComparison.OrdinalIgnoreCase)) return false;
         launcher = exe; rest = cmd.Substring(q + 1).Trim();
         return true;
     }
@@ -193,7 +195,7 @@ static class Wt
         if (sd == "~") return WslHome + own;
         if (sd != null && (sd.StartsWith("~") || (sd.StartsWith("/") && !sd.StartsWith("//"))))
         {
-            why = "This profile starts in a Linux folder (" + sd + "). Windows Terminal only allows that when the command is wsl.exe itself, so the weather cannot be added. Set its starting directory to ~ or to a Windows-style path and try again.";
+            why = "This profile starts in a Linux folder (" + sd + "). Windows Terminal only allows that when the command is wsl.exe itself, so the theme cannot be added. Set its starting directory to ~ or to a Windows-style path and try again.";
             return null;
         }
         return own;                                                                          /* a Windows folder: the launcher passes it on to wsl.exe as it is */
@@ -350,7 +352,7 @@ static class Wt
                     catch (IOException) { if (i >= 5) throw; System.Threading.Thread.Sleep(40); }
                 }
             }
-            string tmp = file + ".terminalweather-tmp";
+            string tmp = file + ".terminalthemes-tmp";
             try
             {
                 File.WriteAllBytes(tmp, bytes);
@@ -363,7 +365,7 @@ static class Wt
 
     public static void Switch(string tag, string guid, bool on)
     {
-        if (on && Temporary) throw new InvalidOperationException("Terminal Weather is running from a temporary folder (opened from inside a zip?). Extract the whole folder somewhere permanent first, then switch it on.");
+        if (on && Temporary) throw new InvalidOperationException("Terminal Themes is running from a temporary folder (opened from inside a zip?). Extract the whole folder somewhere permanent first, then switch it on.");
         Install ins = null; foreach (Install i in Installs()) if (i.Tag == tag) ins = i;
         if (ins == null) throw new InvalidOperationException("That Windows Terminal is no longer installed.");
         /* the terminal may rewrite its file at any moment; when it did so while this change was being worked out, start again from what is there now */
@@ -442,7 +444,20 @@ static class Wt
         return false;
     }
 
-    /* the folder was moved: point weather profiles whose launcher is gone at the launcher that is here now */
+    /* is this the old-name launcher (TerminalWeatherTab.exe) in this very folder?  This copy was updated in place, so the profile moves to the new launcher */
+    static bool OldHere(string exe)
+    {
+        try
+        {
+            string full = Environment.ExpandEnvironmentVariables(exe);
+            return string.Equals(Path.GetFileName(full), OldTabExe, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Path.GetFullPath(Path.GetDirectoryName(full)).TrimEnd('\\'), Path.GetFullPath(Paths.App).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    /* the folder was moved: point weather profiles whose launcher is gone at the launcher that is here now.
+       The same for a profile that still starts through this folder's launcher under its old name, even while that old file is still there */
     public static void Repair()
     {
         if (Temporary || !File.Exists(Launcher)) return;                /* never point profiles at a launcher that is about to be deleted with the temporary folder */
@@ -455,7 +470,8 @@ static class Wt
                 {
                     var p = x as Dictionary<string, object>; string guid = Get(p, "guid") as string, exe, rest;
                     if (guid == null || !IsWrapped(Get(p, "commandline") as string, out exe, out rest)) continue;
-                    if (string.Equals(exe, Launcher, StringComparison.OrdinalIgnoreCase) || File.Exists(Environment.ExpandEnvironmentVariables(exe))) continue;
+                    if (string.Equals(exe, Launcher, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!OldHere(exe) && File.Exists(Environment.ExpandEnvironmentVariables(exe))) continue;
                     text = WtEdit.Set(text, guid, "commandline", Jsonc.Quote(Wrap(rest)));
                 }
                 if (!Save(ins, before, text, bom)) Paths.Log("repair " + ins.Tag + ": the settings changed meanwhile; the next start repairs");

@@ -1,6 +1,6 @@
 @echo off
 rem Builds and runs tests\ProfilesTests.exe: switching profiles on and off against a made-up settings file in tests\scratch.
-rem The real Windows Terminal settings are never touched (TERMINALWEATHER_TEST_ROOT redirects everything).
+rem The real Windows Terminal settings are never touched (TERMINALTHEMES_TEST_ROOT redirects everything).
 setlocal
 set "FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319"
 set "ROOT=%~dp0.."
@@ -12,10 +12,10 @@ set "ROOT=%~dp0.."
 if errorlevel 1 exit /b 1
 rem the tab launcher and a stand-in wsl.exe that only reports how it was started (the tests run the launcher with it)
 if not exist "%~dp0scratch-tab" mkdir "%~dp0scratch-tab"
-"%FW%\csc.exe" /nologo /target:exe /platform:x64 /out:"%~dp0scratch-tab\TerminalWeatherTab.exe" "%ROOT%\src\Tab.cs"
+"%FW%\csc.exe" /nologo /target:exe /platform:x64 /out:"%~dp0scratch-tab\TerminalThemesTab.exe" "%ROOT%\src\Tab.cs"
 if errorlevel 1 exit /b 1
 "%FW%\csc.exe" /nologo /target:exe /platform:x64 /out:"%~dp0scratch-tab\wsl.exe" "%~dp0FakeWsl.cs"
 if errorlevel 1 exit /b 1
-set "TERMINALWEATHER_TEST_ROOT=%~dp0scratch"
+set "TERMINALTHEMES_TEST_ROOT=%~dp0scratch"
 "%~dp0ProfilesTests.exe"
 exit /b %errorlevel%

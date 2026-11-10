@@ -1,6 +1,6 @@
-// TerminalWeatherTab.exe: the small launcher a weather profile runs.
-//   "...\TerminalWeatherTab.exe" <the profile's own command line>
-//   "...\TerminalWeatherTab.exe" --wsl-home wsl.exe ...   a Linux profile that starts in its Linux home folder (see Home below)
+// TerminalThemesTab.exe: the small launcher a weather profile runs.
+//   "...\TerminalThemesTab.exe" <the profile's own command line>
+//   "...\TerminalThemesTab.exe" --wsl-home wsl.exe ...   a Linux profile that starts in its Linux home folder (see Home below)
 // It starts the backdrop helper for this tab, then runs the profile's real command in the same tab and stays until that ends.
 using System;
 using System.IO;
@@ -66,7 +66,7 @@ static class Tab
         string self = AppDomain.CurrentDomain.BaseDirectory;
         try
         {
-            string helper = Path.Combine(self, "TerminalWeather.exe");
+            string helper = Path.Combine(self, "TerminalThemes.exe");
             if (File.Exists(helper) && Start("\"" + helper + "\" " + GetCurrentProcessId(), false, self, out pi)) { CloseHandle(pi.thread); CloseHandle(pi.process); }
         }
         catch { }                                     /* no weather is fine; the terminal must still open */
@@ -78,7 +78,7 @@ static class Tab
         if (!Start(cmd, true, null, out pi))
         {
             int err = Marshal.GetLastWin32Error();
-            Console.Error.WriteLine("Terminal Weather could not start this profile's command (error " + err + "):");
+            Console.Error.WriteLine("Terminal Themes could not start this profile's command (error " + err + "):");
             Console.Error.WriteLine("  " + cmd);
             Console.Error.WriteLine("Press Enter to close.");
             try { Console.ReadLine(); } catch { }

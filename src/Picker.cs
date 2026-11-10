@@ -16,7 +16,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 static class Picker
 {
-    const string Title = "Terminal Weather";
+    const string Title = "Terminal Themes";
     const string RuntimeUrl = "https://developer.microsoft.com/microsoft-edge/webview2/consumer/";
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -24,12 +24,12 @@ static class Picker
 
     public static int Run()
     {
-        bool first; var mutex = new Mutex(true, "TerminalWeather_picker", out first);
+        bool first; var mutex = new Mutex(true, "TerminalThemes_picker", out first);
         if (!first)                                    /* already open: bring that window forward */
         {
             N.EnumWindows(delegate(IntPtr h, IntPtr l)
             {
-                if (!N.IsWindowVisible(h) || !N.Class(h).StartsWith("HwndWrapper[TerminalWeather")) return true;
+                if (!N.IsWindowVisible(h) || !N.Class(h).StartsWith("HwndWrapper[TerminalThemes")) return true;
                 var t = new System.Text.StringBuilder(64); GetWindowText(h, t, 64);
                 if (t.ToString() != Title) return true;
                 if (N.IsIconic(h)) N.ShowWindow(h, 9);
@@ -41,6 +41,7 @@ static class Picker
         foreach (string f in new[] { "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.Wpf.dll", "WebView2Loader.dll", "picker.html" })
             if (!File.Exists(Path.Combine(Paths.App, f))) { Paths.Log("picker: " + f + " is missing"); return NotAllHere(); }
         try { Wt.Repair(); } catch (Exception e) { Paths.Log("repair: " + e.Message); }
+        try { RenameShortcut(); } catch (Exception e) { Paths.Log("shortcut: " + e.Message); }
         /* sharp on every monitor: both lines must run before the first window type loads */
         try { AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges", false); N.SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }
         int r;
@@ -56,7 +57,7 @@ static class Picker
 
     static int NotAllHere()
     {
-        MessageBox(IntPtr.Zero, "Terminal Weather's files are not all here. If you opened it from inside the zip, extract the whole folder first, then start it from there.", Title, 0x30);
+        MessageBox(IntPtr.Zero, "Terminal Themes's files are not all here. If you opened it from inside the zip, extract the whole folder first, then start it from there.", Title, 0x30);
         return 1;
     }
 
@@ -66,11 +67,11 @@ static class Picker
         int n = Wt.RemoveAll(failed);
         if (failed.Count > 0)
         {
-            MessageBox(IntPtr.Zero, "Terminal Weather could not be switched off for:\n  " + string.Join("\n  ", failed) + "\n\nThose profiles still start through this folder, so keep it for now. Close Windows Terminal's settings (or make settings.json writable) and run this again.", Title, 0x30);
+            MessageBox(IntPtr.Zero, "Terminal Themes could not be switched off for:\n  " + string.Join("\n  ", failed) + "\n\nThose profiles still start through this folder, so keep it for now. Close Windows Terminal's settings (or make settings.json writable) and run this again.", Title, 0x30);
             return 1;
         }
-        try { File.Delete(Shortcut); } catch { }
-        MessageBox(IntPtr.Zero, "Terminal Weather is switched off for " + (n == 1 ? "1 profile" : n + " profiles") + ".\n\nYou can delete its folder now. Your saved look is in\n" + Paths.Data, Title, 0x40);
+        try { File.Delete(Shortcut); File.Delete(OldShortcut); } catch { }
+        MessageBox(IntPtr.Zero, "Terminal Themes is switched off for " + (n == 1 ? "1 profile" : n + " profiles") + ".\n\nYou can delete its folder now. Your saved look is in\n" + Paths.Data, Title, 0x40);
         return 0;
     }
 
@@ -114,7 +115,7 @@ static class Picker
                 Paths.Log("picker: " + e);
                 bool missing = e is WebView2RuntimeNotFoundException || e is DllNotFoundException || e is FileNotFoundException;
                 MessageBox(IntPtr.Zero, missing
-                    ? "Terminal Weather needs the free Microsoft Edge WebView2 Runtime to show its window. Windows 11 has it built in; on Windows 10 you can get it here:\n\n" + RuntimeUrl
+                    ? "Terminal Themes needs the free Microsoft Edge WebView2 Runtime to show its window. Windows 11 has it built in; on Windows 10 you can get it here:\n\n" + RuntimeUrl
                     : "The picker could not open:\n\n" + e.Message, Title, 0x30);
                 win.Close();
             }
@@ -328,18 +329,27 @@ static class Picker
                       : tag == "canary" ? "Microsoft.WindowsTerminalCanary_8wekyb3d8bbwe" : null;
         if (family != null && apps != null) { string f = Path.Combine(Path.Combine(apps, family), "wt.exe"); if (File.Exists(f)) return f; }
         if (installs == 1) return "wt.exe";
-        throw new InvalidOperationException("Open that terminal yourself: Terminal Weather cannot start this copy of Windows Terminal.");
+        throw new InvalidOperationException("Open that terminal yourself: Terminal Themes cannot start this copy of Windows Terminal.");
     }
 
     /* ---- Start menu ---- */
 
-    static string Shortcut { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Terminal Weather.lnk"); } }
+    static string Shortcut { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Terminal Themes.lnk"); } }
+    /* the Start menu entry from when the app was called Terminal Weather */
+    static string OldShortcut { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Terminal Weather.lnk"); } }
+    /* an entry under the old name becomes one under the new name, pointing at this copy */
+    static void RenameShortcut()
+    {
+        if (Wt.Temporary || !File.Exists(OldShortcut)) return;
+        MakeShortcut();
+        if (File.Exists(Shortcut)) File.Delete(OldShortcut);
+    }
     static void MakeShortcut()
     {
         Type t = Type.GetTypeFromProgID("WScript.Shell"); object shell = Activator.CreateInstance(t);
         object lnk = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { Shortcut });
-        string exe = Path.Combine(Paths.App, "TerminalWeather.exe");
-        foreach (var kv in new Dictionary<string, object> { { "TargetPath", exe }, { "WorkingDirectory", Paths.App.TrimEnd('\\') }, { "IconLocation", exe + ",0" }, { "Description", "Animated pixel weather behind your terminal" } })
+        string exe = Path.Combine(Paths.App, "TerminalThemes.exe");
+        foreach (var kv in new Dictionary<string, object> { { "TargetPath", exe }, { "WorkingDirectory", Paths.App.TrimEnd('\\') }, { "IconLocation", exe + ",0" }, { "Description", "Animated pixel themes behind your terminal" } })
             lnk.GetType().InvokeMember(kv.Key, System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { kv.Value });
         lnk.GetType().InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, lnk, null);
         Marshal.ReleaseComObject(lnk); Marshal.ReleaseComObject(shell);

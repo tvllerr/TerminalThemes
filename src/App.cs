@@ -1,9 +1,9 @@
-// Terminal Weather.
-//   TerminalWeather.exe               open the picker (choose a look, switch terminal profiles on and off)
-//   TerminalWeather.exe <pid>         put the animated backdrop behind the Windows Terminal window whose tab runs that process
-//                                     (TerminalWeatherTab.exe does this for every weather profile)
-//   TerminalWeather.exe --on "name"   switch the weather on for a profile, by its name or guid (--off "name" switches it off); for scripts
-//   TerminalWeather.exe --remove      switch the weather off for every profile (before deleting the folder)
+// Terminal Themes.
+//   TerminalThemes.exe               open the picker (choose a look, switch terminal profiles on and off)
+//   TerminalThemes.exe <pid>         put the animated backdrop behind the Windows Terminal window whose tab runs that process
+//                                     (TerminalThemesTab.exe does this for every weather profile)
+//   TerminalThemes.exe --on "name"   switch the weather on for a profile, by its name or guid (--off "name" switches it off); for scripts
+//   TerminalThemes.exe --remove      switch the weather off for every profile (before deleting the folder)
 // The backdrop is an ordinary window kept right behind the terminal; the terminal's see-through background lets it show.
 using System;
 using System.Collections.Generic;
@@ -20,9 +20,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-[assembly: System.Reflection.AssemblyTitle("Terminal Weather")]
-[assembly: System.Reflection.AssemblyProduct("Terminal Weather")]
-[assembly: System.Reflection.AssemblyDescription("Animated pixel weather behind the text of Windows Terminal")]
+[assembly: System.Reflection.AssemblyTitle("Terminal Themes")]
+[assembly: System.Reflection.AssemblyProduct("Terminal Themes")]
+[assembly: System.Reflection.AssemblyDescription("Animated pixel themes behind the text of Windows Terminal")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 [assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
 
@@ -76,13 +76,58 @@ static class Paths
     public const string Version = "1.0.0";
     /* the program's own files sit next to the exe; everything it writes goes to the user's own app-data folder, so the exe can live anywhere */
     public static readonly string App = AppDomain.CurrentDomain.BaseDirectory;
-    /* TERMINALWEATHER_TEST_ROOT stands in for the user's local app-data folder, so tests never touch the real settings */
-    public static readonly string Local = Environment.GetEnvironmentVariable("TERMINALWEATHER_TEST_ROOT") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    public static readonly string Data = Path.Combine(Local, "TerminalWeather");
+    /* TERMINALTHEMES_TEST_ROOT stands in for the user's local app-data folder, so tests never touch the real settings */
+    public static readonly string Local = Environment.GetEnvironmentVariable("TERMINALTHEMES_TEST_ROOT") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    public static readonly string Data = Path.Combine(Local, "TerminalThemes");
     public static string Current { get { return Path.Combine(Data, "current.json"); } }
     public static string Presets { get { return Path.Combine(App, "presets.json"); } }
     public static string Run { get { return Path.Combine(Data, "run"); } }
     public static void Log(string s) { try { File.AppendAllText(Path.Combine(Run, "helper.log"), DateTime.Now.ToString("s") + " " + s + "\r\n"); } catch { } }
+
+    /* The app was called Terminal Weather before, and kept its data in a folder of that name. The first start of this version brings that folder along, once:
+       moved as it is when nothing of the old version runs. While a backdrop of the old version is still up (it keeps reading its own folder), the look,
+       the saved presets, the notes about switched-on profiles and the settings backups are copied instead, and the old folder is left to it.
+       Must run before anything creates the new folder. Says what it did: "moved", "copied", "failed", or null when there was nothing to do. */
+    public const string OldName = "TerminalWeather";
+    public static string Migrate() { return Migrate(Path.Combine(Local, OldName), Data); }
+    public static string Migrate(string old, string data)
+    {
+        string tmp = data + ".moving-" + Process.GetCurrentProcess().Id;
+        try
+        {
+            if (Directory.Exists(data) || !Directory.Exists(old)) return null;
+            if (!OldAlive(old)) { try { Directory.Move(old, data); return "moved"; } catch { } }
+            Directory.CreateDirectory(Path.Combine(tmp, "backup"));
+            foreach (string f in new[] { "current.json", "my-presets.json", "profiles.json" }) if (File.Exists(Path.Combine(old, f))) Copy(Path.Combine(old, f), Path.Combine(tmp, f));
+            if (Directory.Exists(Path.Combine(old, "backup")))
+                foreach (string f in Directory.GetFiles(Path.Combine(old, "backup"))) Copy(f, Path.Combine(Path.Combine(tmp, "backup"), Path.GetFileName(f)));
+            /* all of it or none: another start that got there first keeps its own copy. A virus scan may hold the fresh files for a moment */
+            for (int i = 0; ; i++) { try { Directory.Move(tmp, data); break; } catch (IOException) { if (i >= 5 || Directory.Exists(data)) throw; Thread.Sleep(60); } }
+            return "copied";
+        }
+        catch { return Directory.Exists(data) ? null : "failed"; }
+        finally { try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { } }
+    }
+    static void Copy(string from, string to)
+    {
+        for (int i = 0; ; i++) { try { File.Copy(from, to, true); return; } catch (IOException) { if (i >= 5) throw; Thread.Sleep(40); } }
+    }
+    /* does a terminal tab of the old version still run?  (its backdrop helper watches one marker file per tab, named after the tab's process) */
+    static bool OldAlive(string old)
+    {
+        try
+        {
+            foreach (string dir in Directory.GetDirectories(Path.Combine(old, "run"))) foreach (string f in Directory.GetFiles(dir, "*.pid"))
+            {
+                int pid; if (!int.TryParse(Path.GetFileNameWithoutExtension(f), out pid)) continue;
+                try { if (!Process.GetProcessById(pid).HasExited) return true; }
+                catch (ArgumentException) { }          /* no such process */
+                catch { return true; }                 /* it is there but may not be asked (an elevated terminal): take it as running */
+            }
+        }
+        catch { }
+        return false;
+    }
 }
 
 static class Config
@@ -150,7 +195,7 @@ sealed class Backdrop
     {
         wt = terminal; markerDir = markers; profile = profileGuid; settingsPath = Wt.SettingsFor(terminal);
         win = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Focusable = false,
-                           Left = -32000, Top = -32000, Width = 100, Height = 100, Title = "Terminal Weather backdrop", Background = Brushes.Transparent };
+                           Left = -32000, Top = -32000, Width = 100, Height = 100, Title = "Terminal Themes backdrop", Background = Brushes.Transparent };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
         img.Stretch = Stretch.Fill; img.SnapsToDevicePixels = true;
         var canvas = new Canvas { ClipToBounds = true }; canvas.Children.Add(img); win.Content = canvas;
@@ -331,7 +376,9 @@ static class Program
     {
         try
         {
+            string moved = Paths.Migrate();                                                      /* before the line below makes the data folder */
             Directory.CreateDirectory(Paths.Run);
+            if (moved != null) Paths.Log("data folder of Terminal Weather: " + moved);
             string a = args.Length > 0 ? args[0] : "--picker";
             if (a == "--picker") return Picker.Run();
             if (a == "--bench") return Bench(args);
@@ -359,10 +406,11 @@ static class Program
             if (N.Class(wt) != N.WtClass) { Paths.Log("no terminal window found for " + string.Join(" ", args)); return 2; }
 
             string guid = Environment.GetEnvironmentVariable("WT_PROFILE_ID");                   /* the terminal tells every tab which profile it is */
+            if (OldBackdrop(wt, tab, guid)) return 0;
             string dir = Path.Combine(Paths.Run, wt.ToInt64().ToString());
             Directory.CreateDirectory(dir);
             if (tab != 0) File.WriteAllText(Path.Combine(dir, tab + ".pid"), guid ?? "");
-            bool first; var mutex = new Mutex(true, "TerminalWeather_" + wt.ToInt64(), out first);
+            bool first; var mutex = new Mutex(true, "TerminalThemes_" + wt.ToInt64(), out first);
             if (!first)
             {
                 /* this window already has its backdrop, which now also watches our tab. Unless that helper is just quitting (its last weather tab closed):
@@ -380,6 +428,28 @@ static class Program
             try { mutex.ReleaseMutex(); } catch { }                                              /* the next tab's helper may be waiting for the window */
             GC.KeepAlive(mutex);
             return 0;
+    }
+
+    /* Is a backdrop of the old version (Terminal Weather) still behind this window?  Two backdrops must never draw behind one window, so the old one keeps it.
+       This tab's marker goes into the old helper's folder, so that helper stays for as long as this tab does. */
+    static bool OldBackdrop(IntPtr wt, uint tab, string guid)
+    {
+        Mutex old;
+        if (!Mutex.TryOpenExisting(Paths.OldName + "_" + wt.ToInt64(), out old)) return false;
+        using (old)
+        {
+            /* unless that helper is just quitting (its last tab closed): then it lets go of the window in a moment */
+            bool free; try { free = old.WaitOne(3000); } catch (AbandonedMutexException) { free = true; }
+            if (free) { try { old.ReleaseMutex(); } catch { } return false; }
+        }
+        try
+        {
+            string dir = Path.Combine(Path.Combine(Path.Combine(Paths.Local, Paths.OldName), "run"), wt.ToInt64().ToString());
+            if (tab != 0 && Directory.Exists(dir)) File.WriteAllText(Path.Combine(dir, tab + ".pid"), guid ?? "");
+        }
+        catch { }
+        Paths.Log("this window still has a Terminal Weather backdrop; it keeps the window until that terminal is closed");
+        return true;
     }
 
     /* --bench <w> <h> [tint]: time every shipped preset's drawing code at a given art-pixel size, no window; "tint" = with every layer recoloured + rainbow.

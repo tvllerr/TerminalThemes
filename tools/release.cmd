@@ -1,5 +1,5 @@
 @echo off
-rem Builds, runs the tests, and packs dist\TerminalWeather-<version>.zip (one TerminalWeather folder inside). Prints the zip's SHA-256.
+rem Builds, runs the tests, and packs dist\TerminalThemes-<version>.zip (one TerminalThemes folder inside). Prints the zip's SHA-256.
 setlocal
 set "ROOT=%~dp0.."
 call "%ROOT%\build.cmd" || exit /b 1

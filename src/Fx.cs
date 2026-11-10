@@ -1,4 +1,4 @@
-// Terminal Weather effects. A straight port of the canvas code in preview/terminal-weather.html (pixel style only),
+// Terminal Themes effects. A straight port of the canvas code in assets/picker.html (pixel style only),
 // drawn into a small "art pixel" buffer. Sizes below are in art pixels unless noted.
 using System;
 using System.Collections.Generic;
