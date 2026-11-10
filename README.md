@@ -1,0 +1,85 @@
+# Terminal Weather
+
+Animated pixel-art weather and scenes **behind the text** of Windows Terminal: rain over a city, a campfire in a blizzard, an aurora, an aquarium, code rain, a lava lamp and more. You pick the look in a small picker window; your terminal keeps working exactly as before.
+
+![The picker: a live preview, ten presets and the controls](docs/picker.png)
+
+- **Light on the PC.** About 0.5% of the graphics card and 0.3% of the processor at 30 frames a second on a mid-range gaming PC, and it stops drawing when the terminal is minimised, covered, on another desktop, or a full-screen game is running.
+- **Nothing to install.** Unzip, run. No services, no admin rights, no background program when no weather terminal is open.
+- **Easy to undo.** One switch per terminal profile. Switching it off puts the profile back the way it was.
+
+## What you need
+
+- **Windows 11** and **Windows Terminal** (both come together on Windows 11).
+- Windows 10 is **not really supported**: there Windows Terminal can only be see-through with a blur ("acrylic"), so the weather shows as a soft glow instead of sharp pixels. This has not been tested on a real Windows 10 PC.
+
+## Get started
+
+1. Download `TerminalWeather-x.y.z.zip` from the [Releases](../../releases) page and unzip it anywhere you like (a folder you will keep, for example `Documents\TerminalWeather`).
+2. Double-click **TerminalWeather.exe**. The picker opens.
+3. Scroll to **Terminals** and switch on the profile you want the weather in (PowerShell, Command Prompt, Ubuntu, your own ones).
+4. Open a new tab or window of that profile. Pick a look and press **Apply to terminal**, or switch **Live** on and watch the terminal follow as you play with the controls.
+
+Windows may show a "Windows protected your PC" notice the first time, because the program is not code-signed. Choose **More info**, then **Run anyway**, or build it yourself (below).
+
+## What switching a profile on does
+
+Terminal Weather changes at most three settings of that one profile in Windows Terminal's `settings.json`, and nothing else in the file:
+
+| Setting | Change |
+| --- | --- |
+| `commandline` | Starts with `TerminalWeatherTab.exe`, a small launcher that starts the backdrop and then runs the profile's own command in the tab. |
+| `opacity` | Set to 70 if the profile was fully solid, so the weather can show through. |
+| `useAcrylic` | Set to `false` (sharp instead of blurred) if it was on. |
+
+Comments, formatting and every other profile stay byte for byte as they were. Before the first change a copy of your settings file is saved in `%LOCALAPPDATA%\TerminalWeather\backup`. Switching the profile off restores what was there before (a value you changed yourself in the meantime is left alone).
+
+Profiles that another program generates without a visible command (Azure Cloud Shell, the Visual Studio developer prompts, Git Bash and the like) cannot be switched on directly. Duplicate such a profile in Windows Terminal's settings and switch on the copy.
+
+## How it works
+
+The weather is not a terminal shader. It is an ordinary see-through window that Terminal Weather keeps exactly behind the terminal window; the terminal's own slightly see-through background lets it show, and your text stays on top. (An animated shader makes Windows Terminal redraw at the full refresh rate of the screen, which costs far more.)
+
+- `TerminalWeather.exe`: the picker, and the backdrop helper (one per terminal window, gone when the weather tabs close).
+- `TerminalWeatherTab.exe`: the launcher a weather profile runs.
+- Your chosen look and the backups live in `%LOCALAPPDATA%\TerminalWeather`.
+- The picker is a local page shown in the WebView2 control that comes with Windows. Nothing listens on the network. The page loads two fonts from Google Fonts; no other connection is made, and the backdrop helper makes none at all.
+
+## Good to know
+
+- The backdrop shows behind **every tab** of a window that has a weather tab.
+- Tabs that were open before you switched a profile on keep what they had; open a new one.
+- If you move the folder, open the picker once from its new place. It repoints your weather profiles to the new location.
+- For scripts: `TerminalWeather.exe --on "Profile name"`, `--off "Profile name"`, and `--remove` (everything off).
+
+## Uninstall
+
+Open the picker, switch every profile off under **Terminals**, switch off the Start menu entry if you added it, and delete the folder. To also forget your saved look and the settings backups, delete `%LOCALAPPDATA%\TerminalWeather`.
+
+## Build it yourself
+
+You need nothing but Windows: the build uses the C# compiler that ships with it.
+
+```
+git clone <this repository>
+cd TerminalWeather
+build.cmd
+```
+
+The first build downloads Microsoft's WebView2 SDK package from nuget.org (a pinned version, checked against a known SHA-256) for the three DLLs the picker window needs. The result is in `app\`. `tests\run.cmd` and `tests\run-profiles.cmd` run the tests for the settings editing; they work on made-up files in a scratch folder and never touch your real settings.
+
+| Path | What |
+| --- | --- |
+| `src\Fx.cs` | All the drawing: weather, scenes, extras, tint and rainbow. |
+| `src\App.cs` | The backdrop window: following the terminal, pausing, frame timing. |
+| `src\Picker.cs` | The picker window (WebView2) and its messages. |
+| `src\Profiles.cs`, `src\Wt.cs` | Reading Windows Terminal's settings and changing one profile without disturbing the rest of the file. |
+| `src\Tab.cs` | The launcher. |
+| `assets\picker.html` | The picker page, with the same effects in JavaScript for the preview. |
+| `assets\presets.json` | The ten presets. |
+
+## License
+
+[MIT](LICENSE). The release zip also contains Microsoft's WebView2 SDK files (`Microsoft.Web.WebView2.*.dll`, `WebView2Loader.dll`), which are under their own BSD-style license: see `WebView2-LICENSE.txt`.
+
+Terminal Weather is a hobby project and is not affiliated with Microsoft.

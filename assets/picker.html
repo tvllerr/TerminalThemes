@@ -1,0 +1,1409 @@
+<title>Terminal Weather</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABZ0lEQVR42u2bMUtCURiGbxoJCVF/oKl/4CpBjg7pGG4RUaCuImiTCtGaQiHhFo3V0FgQrf0DpyY3XRIaKkf5vuEePrw3bt7n3b7LOYdzHr73PWe5nocQirNW9Ie76/bvMh/44KQpzpyIewcAIPYZoD3fHTwu9YErh/t0AAAAMNeqa8DL1o+o98aS2XPnS9S5RkrUzdZE1O2zTToAAAD4RxmgPa+lPa8VNc/TAQAAgH8GDEfTSG2wfP8m6l4xSwcAAAB/+A74uEmKevvoO9Ketq6PBQBABvhLez7oTHAp6IygAwAAAFsGBJ0JVk9b73Xr+lgAAGSA1Nr6hu+E4eWnqHeqaTU/3A279nd8+yTqfilPBwAAAAu8A1yed+n9oW4anymcmzxMBwAAAOFmgNXzLk+7ZL3HtazjsQAAyIBwtVu7EvXrxWmk1scCACADwpXVk9Z7fNFMwQIA8PhnyOOfISwAAIQQiqVmGS5Wf1W/IXgAAAAASUVORK5CYII=">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cascadia+Mono:wght@400;600&family=Pixelify+Sans:wght@500;700&display=swap">
+<style>
+/* Layout: the mock terminal is the stage; under it a rail of preset cards with moving thumbnails, then panels of glass-tank controls,
+   and an Apply bar that stays at the bottom. Single dark look: Gruvbox Dark (the terminal's own scheme) plus aquarium glass and water. */
+:root {
+  color-scheme: dark;
+  scrollbar-color: #504945 #121211;
+  --desk: #121211;
+  --term: #282828;
+  --bar: #1d2021;
+  --panel: #191b1c;
+  --line: #3c3836;
+  --fg: #ebdbb2;
+  --dim: #a89984;
+  --faint: #7c6f64;
+  --yellow: #fabd2f;
+  --orange: #fe8019;
+  --green: #b8bb26;
+  --aqua: #8ec07c;
+  --blue: #83a598;
+  --red: #fb4934;
+  --sea: #1d6175;
+  --seal: #3b9ca1;
+  --mint: #86d5c5;
+  --glow: #5ce8f6;
+  --mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+  --display: "Pixelify Sans", "Cascadia Mono", Consolas, monospace;
+  --spring: cubic-bezier(.3, 1.55, .5, 1);
+}
+* { box-sizing: border-box; }
+body {
+  background: radial-gradient(1200px 500px at 50% -120px, #1b2a2e 0%, var(--desk) 70%) no-repeat var(--desk);
+  color: var(--fg); font: 400 15px/1.5 var(--mono);
+  padding-block: 24px 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+h1 { margin: 0; font: 700 30px/1.1 var(--display); color: var(--yellow); text-wrap: balance; }
+.lead { margin: 0; color: var(--dim); font-size: 13.5px; flex: 1 1 320px; min-width: 0; }
+
+.win { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--term); box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+.tabs { display: flex; align-items: center; gap: 8px; background: var(--bar); padding: 7px 10px; font-size: 12.5px; color: var(--dim); }
+.tab { background: var(--term); color: var(--fg); padding: 4px 12px; border-radius: 5px 5px 0 0; margin-bottom: -7px; padding-bottom: 9px; white-space: nowrap; }
+.tabs .sp { flex: 1; }
+.tabs .wc { letter-spacing: 8px; color: var(--faint); }
+.stage { position: relative; min-height: 400px; }
+/* the docked preview: once the big one scrolls away, the same terminal rides along the top (shorter), so every control can be judged while you move it */
+html { scroll-padding-top: calc(var(--dockh) + 70px); }
+:root { --dockh: clamp(190px, 36vh, 380px); }
+.win.dock { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); width: min(900px, calc(100vw - 32px)); z-index: 6; border-color: var(--faint);
+  box-shadow: 0 14px 40px rgba(0,0,0,.75), 0 0 0 1px rgba(0,0,0,.6); animation: dockin .22s ease-out; }
+.win.dock .stage { min-height: 0; height: var(--dockh); overflow: hidden; }
+.win .pv { display: none; color: var(--faint); font-size: 11.5px; }
+.win.dock .pv { display: inline; }
+.win.dock .wc { display: none; }
+@keyframes dockin { from { opacity: 0; transform: translate(-50%, -14px); } }
+#fx { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#fx.px { image-rendering: pixelated; }
+pre.out { position: relative; margin: 0; padding: 14px 16px 16px; font: 400 clamp(11.5px, 2.9vw, 14px)/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.y { color: var(--yellow); } .o { color: var(--orange); } .g { color: var(--green); } .a { color: var(--aqua); }
+.b { color: var(--blue); } .r { color: var(--red); } .d { color: var(--dim); } .f { color: var(--faint); }
+.st { display: block; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.cur { display: inline-block; width: .6em; height: 1.1em; background: var(--fg); vertical-align: text-bottom; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.lab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.lab output, .lab .hint { color: var(--yellow); font-variant-numeric: tabular-nums; letter-spacing: 0; text-transform: none; }
+.lab .hint { color: var(--faint); text-align: right; }
+.lab .soon { color: var(--bar); background: var(--mint); border-radius: 99px; padding: 1px 9px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+
+/* preset cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.card { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--term); color: var(--dim);
+  font: 600 12.5px var(--mono); text-align: left; cursor: pointer; transition: transform .28s var(--spring), border-color .15s, box-shadow .2s, color .15s; }
+.card canvas { display: block; width: 100%; aspect-ratio: 104 / 58; image-rendering: pixelated; }
+.card span { padding: 7px 10px; border-top: 1px solid var(--line); background: var(--bar); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card:hover { transform: translateY(-3px); border-color: var(--faint); color: var(--fg); }
+.card:active { transform: translateY(0) scale(.97); }
+.card:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+.card[aria-pressed=true] { border-color: var(--glow); color: var(--fg); box-shadow: 0 0 0 1px var(--glow), 0 0 22px rgba(92,232,246,.28); }
+
+/* panels */
+.deck { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 16px;
+  background: linear-gradient(180deg, rgba(134,213,197,.045), rgba(134,213,197,0) 90px) var(--panel); }
+.wide { grid-column: 1 / -1; }
+.grp { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 24px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
+@media (max-width: 640px) { .deck { grid-template-columns: minmax(0, 1fr); } }
+
+/* chips: glass pills that fill with water when picked */
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.chips label { cursor: pointer; }
+.chips input { position: absolute; opacity: 0; pointer-events: none; }
+.chips span { display: block; padding: 6px 13px; border: 1px solid var(--line); border-radius: 99px; font: 600 13px var(--mono); color: var(--dim); white-space: nowrap;
+  background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,0) 55%) var(--bar);
+  transition: transform .28s var(--spring), color .15s, border-color .15s, box-shadow .2s; }
+.chips label:hover span { border-color: var(--faint); color: var(--fg); transform: translateY(-1px); }
+.chips label:active span { transform: scale(.94); }
+.chips input:checked + span { color: #f4fbf8; border-color: var(--mint);
+  background: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,0) 48%), linear-gradient(180deg, var(--seal), var(--sea));
+  box-shadow: 0 0 14px rgba(92,232,246,.25), inset 0 -3px 6px rgba(0,0,0,.25); animation: pop .35s var(--spring); }
+.chips input:focus-visible + span { outline: 2px solid var(--glow); outline-offset: 2px; }
+@keyframes pop { 0% { transform: scale(.9); } 100% { transform: scale(1); } }
+
+/* glass tanks: the real control sits on top, see-through; the canvas under it draws the tank and the bubble */
+.tank { position: relative; display: block; height: 40px; border-radius: 20px; background: #0d1418; box-shadow: 0 6px 14px rgba(0,0,0,.45); }
+.tank canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+.tank input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; -webkit-appearance: none; appearance: none; background: transparent; }
+.tank input:disabled { cursor: default; }
+.tank input[type=range]::-webkit-slider-runnable-track { height: 40px; }
+.tank input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 40px; height: 40px; }
+.tank input[type=range]::-moz-range-thumb { width: 40px; height: 40px; border: 0; }
+.tank:has(input:focus-visible) { outline: 2px solid var(--glow); outline-offset: 3px; }
+.tank:has(input:disabled) { opacity: .55; }
+.tank.mini { width: 58px; height: 30px; border-radius: 15px; flex: none; }
+.sw { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font: 600 13px var(--mono); color: var(--dim); transition: color .15s; }
+.sw:has(input:checked) { color: var(--fg); }
+
+.go { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-inline: -8px; padding: 12px 8px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, rgba(18,18,17,0), var(--desk) 30%); }
+.btn { padding: 9px 16px; border: 1px solid var(--line); border-radius: 99px; background: var(--bar); color: var(--fg); font: 600 13px var(--mono); cursor: pointer;
+  transition: transform .28s var(--spring), border-color .15s, color .15s; }
+.btn:hover { border-color: var(--mint); color: var(--mint); transform: translateY(-1px); }
+.btn:active { transform: scale(.95); }
+.btn:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+.btn.big { padding: 12px 24px; font-size: 15px; border-color: var(--yellow); color: var(--bar);
+  background: linear-gradient(180deg, rgba(255,255,255,.35), rgba(255,255,255,0) 50%) var(--yellow); box-shadow: 0 6px 18px rgba(250,189,47,.22); }
+.btn.big:hover { color: var(--bar); border-color: var(--fg); box-shadow: 0 8px 24px rgba(250,189,47,.35); }
+.seg { display: flex; flex-wrap: wrap; gap: 7px; }
+#status { color: var(--mint); font-size: 13px; min-height: 1.5em; flex: 1 1 220px; min-width: 0; }
+#status.bad { color: var(--red); }
+.foot { margin: 0; color: var(--faint); font-size: 12.5px; max-width: 75ch; }
+.foot b { color: var(--dim); font-weight: 600; }
+.note { margin: 6px 0 0; padding: 8px 12px; border: 1px solid var(--yellow); border-radius: 10px; color: var(--fg); font-size: 13.5px; max-width: 75ch; }
+.link { border: 0; padding: 0; background: none; color: var(--mint); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.plist { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 22px; }
+.prow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.prow .sw { min-width: 0; flex: 1; }
+.prow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .nm small { display: block; color: var(--faint); font-weight: 400; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+.prow.off { cursor: help; }
+.prow.off .sw { cursor: not-allowed; }
+.prow .btn { padding: 4px 12px; font-size: 12px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .win.dock { animation: none; } }
+/* wide window: the terminal stays put on the left, the controls scroll on the right */
+@media (min-width: 1180px) {
+  html { scroll-padding-top: 0; }
+  .wrap { max-width: 1640px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px 24px; align-items: start; }
+  .head { grid-column: 1 / -1; }
+  #slot { grid-column: 1; grid-row: 2 / span 3; position: sticky; top: 16px; }
+  .wrap > .grp, .deck, .foot { grid-column: 2; }
+  .go { grid-column: 1; margin-inline: 0; }
+  .stage { min-height: 0; aspect-ratio: 16 / 10; max-height: calc(100vh - 230px); overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) { .cur, .chips input:checked + span { animation: none; } .card, .chips span, .btn { transition: none; } }
+</style>
+
+<div class="wrap">
+  <div class="head">
+    <h1>Terminal Weather</h1>
+    <p class="lead">Pick a look, then press <b>Apply to terminal</b>. Or switch <b>Live</b> on and every open weather terminal follows as you change things.</p>
+    <p class="note" id="n-none" hidden>No terminal profile has the weather yet. <button class="link" type="button" id="goterm">Switch one on</button> to see it behind your text.</p>
+    <p class="note" id="n-noterm" hidden>Windows Terminal was not found on this PC. Terminal Weather draws behind Windows Terminal, so install that first (it is free in the Microsoft Store), then open this window again.</p>
+    <p class="note" id="n-win10" hidden>This PC runs Windows 10. There the terminal can only be see-through with a blur, so the weather looks soft instead of sharp. Windows 11 shows it crisp.</p>
+  </div>
+
+  <div id="slot">
+  <div class="win" id="win">
+    <div class="tabs"><span class="tab" id="tabname">Terminal</span><span>+</span><span class="sp"></span><span class="pv">preview follows you</span><span class="wc">_ □ ×</span></div>
+    <div class="stage">
+      <canvas id="fx" aria-hidden="true"></canvas>
+<pre class="out"><span class="g">PS</span> <span class="b">~\projects&gt;</span> <span class="y">ls</span>
+
+<span class="f">Mode          LastWriteTime    Length  Name</span>
+<span class="f">----          -------------    ------  ----</span>
+<span class="d">d----    today       09:12</span>            <span class="b">photos</span>
+<span class="d">d----    today       08:40</span>            <span class="b">scripts</span>
+<span class="d">-a---    yesterday   21:05      1.2 GB</span>  backup.zip
+<span class="d">-a---    today       10:31       4 KB</span>   notes.txt
+<span class="d">-a---    monday      17:48       2 KB</span>   readme.md
+<span class="d">-a---    today       10:02       1 KB</span>   todo.md
+
+<span class="g">PS</span> <span class="b">~\projects&gt;</span> <span class="y">git status</span> <span class="f">--short</span>
+ <span class="o">M</span> notes.txt
+<span class="a">??</span> todo.md
+
+<span class="g">PS</span> <span class="b">~\projects&gt;</span> <span class="cur"></span></pre>
+    </div>
+  </div>
+  </div>
+
+  <div class="grp">
+    <div class="lab"><span>My presets</span><span class="hint">click one to load it</span></div>
+    <div class="cards" id="presets"></div>
+  </div>
+
+  <div class="deck">
+    <section class="panel wide">
+      <div class="lab"><span>Weather</span><span class="hint">one at a time</span></div>
+      <div class="chips" role="radiogroup" aria-label="Weather">
+        <label><input type="radio" name="kind" id="k-rain" value="rain" checked><span>Rain</span></label>
+        <label><input type="radio" name="kind" id="k-thunder" value="thunder"><span>Thunderstorm</span></label>
+        <label><input type="radio" name="kind" id="k-snow" value="snow"><span>Snow</span></label>
+        <label><input type="radio" name="kind" id="k-blizzard" value="blizzard"><span>Blizzard</span></label>
+        <label><input type="radio" name="kind" id="k-leaves" value="leaves"><span>Leaves</span></label>
+        <label><input type="radio" name="kind" id="k-petals" value="petals"><span>Cherry petals</span></label>
+        <label><input type="radio" name="kind" id="k-fire" value="fire"><span>Fire</span></label>
+        <label><input type="radio" name="kind" id="k-off" value="off"><span>Off</span></label>
+      </div>
+      <div class="lab"><span>Extras</span><span class="hint">add as many as you like</span></div>
+      <div class="row" role="group" aria-label="Extras">
+        <label class="sw"><span class="tank mini" data-tank="fog"><input type="checkbox" name="fx" id="x-fog" value="fog"></span>Fog</label>
+        <label class="sw"><span class="tank mini" data-tank="fireflies"><input type="checkbox" name="fx" id="x-fireflies" value="fireflies"></span>Fireflies</label>
+        <label class="sw"><span class="tank mini" data-tank="aurora"><input type="checkbox" name="fx" id="x-aurora" value="aurora"></span>Aurora</label>
+        <label class="sw"><span class="tank mini" data-tank="shoot"><input type="checkbox" name="fx" id="x-shoot" value="shoot"></span>Shooting stars</label>
+      </div>
+    </section>
+
+    <section class="panel wide">
+      <div class="lab"><span>Scene</span><span class="hint">sits behind the weather</span></div>
+      <div class="chips" role="radiogroup" aria-label="Scene">
+        <label><input type="radio" name="scene" id="n-none" value="none" checked><span>None</span></label>
+        <label><input type="radio" name="scene" id="n-campfire" value="campfire"><span>Campfire</span></label>
+        <label><input type="radio" name="scene" id="n-ocean" value="ocean"><span>Ocean</span></label>
+        <label><input type="radio" name="scene" id="n-city" value="city"><span>City skyline</span></label>
+        <label><input type="radio" name="scene" id="n-waterfall" value="waterfall"><span>Waterfall</span></label>
+        <label><input type="radio" name="scene" id="n-aquarium" value="aquarium"><span>Aquarium</span></label>
+        <label><input type="radio" name="scene" id="n-lanterns" value="lanterns"><span>Lanterns</span></label>
+        <label><input type="radio" name="scene" id="n-starfield" value="starfield"><span>Starfield</span></label>
+        <label><input type="radio" name="scene" id="n-code" value="code"><span>Code rain</span></label>
+        <label><input type="radio" name="scene" id="n-lava" value="lava"><span>Lava lamp</span></label>
+      </div>
+    </section>
+
+    <section class="panel wide">
+      <div class="lab"><span>Feel</span><span class="hint">each slider shows your scene</span></div>
+      <div class="cols">
+        <div class="grp"><div class="lab"><label for="amount">Amount</label><output id="o-amount"></output></div><div class="tank" data-tank="amount"><input type="range" id="amount" min="20" max="600" step="10" value="220"></div></div>
+        <div class="grp"><div class="lab"><label for="speed">Speed</label><output id="o-speed"></output></div><div class="tank" data-tank="speed"><input type="range" id="speed" min="10" max="200" step="5" value="100"></div></div>
+        <div class="grp"><div class="lab"><label for="bright">Brightness</label><output id="o-bright"></output></div><div class="tank" data-tank="bright"><input type="range" id="bright" min="5" max="100" step="5" value="35"></div></div>
+        <div class="grp"><div class="lab"><label for="wind">Wind</label><output id="o-wind"></output></div><div class="tank" data-tank="wind"><input type="range" id="wind" min="-50" max="50" step="5" value="15"></div></div>
+      </div>
+    </section>
+
+    <section class="panel wide">
+      <div class="lab"><span>Colour</span><span class="hint">works in the terminal too</span></div>
+      <div class="row" role="group" aria-label="What to recolour">
+        <label class="sw"><span class="tank mini" data-tank="layer"><input type="checkbox" id="t-scene" value="tintScene"></span>Recolour the scene</label>
+        <label class="sw"><span class="tank mini" data-tank="layer"><input type="checkbox" id="t-weather" value="tintWeather"></span>the weather</label>
+        <label class="sw"><span class="tank mini" data-tank="layer"><input type="checkbox" id="t-extras" value="tintExtras"></span>the extras</label>
+      </div>
+      <div class="cols">
+        <div class="grp"><div class="lab"><label for="thue">Tint colour</label><output id="o-thue"></output></div><div class="tank" data-tank="hue"><input type="range" id="thue" min="0" max="359" step="1" value="200"></div></div>
+        <div class="grp">
+          <div class="lab"><label for="rspeed">Rainbow speed</label><output id="o-rspeed"></output></div>
+          <div class="row" style="flex-wrap:nowrap">
+            <label class="sw"><span class="tank mini" data-tank="rainbow"><input type="checkbox" id="t-rainbow" value="rainbow" aria-label="Rainbow mode"></span></label>
+            <div class="tank" data-tank="rspeed" style="flex:1"><input type="range" id="rspeed" min="0" max="100" step="1" value="50"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="lab"><span>Sky</span></div>
+      <div class="chips" role="radiogroup" aria-label="Sky">
+        <label><input type="radio" name="sky" id="y-cloudy" value="cloudy" checked><span>Cloudy</span></label>
+        <label><input type="radio" name="sky" id="y-clear" value="clear"><span>Clear</span></label>
+        <label><input type="radio" name="sky" id="y-off" value="off"><span>Off</span></label>
+      </div>
+      <div class="lab"><span>Smoothness</span><span class="hint">lower = lighter on the PC</span></div>
+      <div class="chips" role="radiogroup" aria-label="Smoothness">
+        <label><input type="radio" name="fps" id="f-15" value="15"><span>15 fps</span></label>
+        <label><input type="radio" name="fps" id="f-20" value="20"><span>20 fps</span></label>
+        <label><input type="radio" name="fps" id="f-30" value="30" checked><span>30 fps</span></label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="lab"><span>Clock</span></div>
+      <div class="chips" role="radiogroup" aria-label="Clock">
+        <label><input type="radio" name="clock" id="c-real" value="real" checked><span>Real time</span></label>
+        <label><input type="radio" name="clock" id="c-hand" value="hand"><span>Set by hand</span></label>
+      </div>
+      <div class="grp"><div class="lab"><label for="hour">Time of day</label><output id="o-hour"></output></div><div class="tank" data-tank="hour"><input type="range" id="hour" min="0" max="24" step="0.25" value="12"></div></div>
+    </section>
+
+    <section class="panel wide" id="terms">
+      <div class="lab"><span>Terminals</span><span class="hint">which Windows Terminal profiles get the weather</span></div>
+      <div class="plist" id="plist"></div>
+      <p class="foot" id="p-none" hidden>No profiles found.</p>
+      <p class="foot">Switching a profile on makes it start through Terminal Weather and, if it was solid, makes its background a little see-through. Switching it off puts it back the way it was. New tabs pick the change up; tabs that are already open keep what they had.</p>
+      <div class="row"><label class="sw"><span class="tank mini" data-tank="live"><input type="checkbox" id="shortcut" value="shortcut"></span>Show Terminal Weather in the Start menu</label></div>
+    </section>
+  </div>
+
+  <p class="foot"><b>Good to know.</b> Amount and wind shape the weather; speed and brightness apply to everything. Aurora, fireflies and shooting stars look best at night, so try the clock set by hand. The look shows only in the terminal profiles you switch on under <b>Terminals</b>, and it pauses by itself when the terminal is minimised or covered.</p>
+
+  <div class="go">
+    <button class="btn big" type="button" id="apply">Apply to terminal</button>
+    <label class="sw" title="Send every change to the terminal right away"><span class="tank mini" data-tank="live"><input type="checkbox" id="live" value="live"></span>Live</label>
+    <button class="btn" type="button" id="open">Open a weather terminal</button>
+    <span id="status" role="status"></span>
+    <code id="cfg" hidden></code>
+  </div>
+</div>
+
+<script>
+(function () {
+  var TW = /*TW_DATA*/null;
+  if (TW && TW.bg) document.documentElement.style.setProperty('--term', TW.bg);
+  var cv = document.getElementById('fx'), cx = cv.getContext('2d'), stage = cv.parentElement;
+  var sk = document.createElement('canvas'), sx = sk.getContext('2d');
+  var S = { kind: 'rain', sky: 'cloudy', scene: 'none', clock: 'real', style: 'pixel', amount: 220, speed: 100, bright: 35, wind: 15, hour: 12,
+            fog: false, fireflies: false, aurora: false, shoot: false, fps: 30,
+            tintScene: false, tintWeather: false, tintExtras: false, thue: 200, rainbow: false, rspeed: 50 };
+
+  /* recolouring: while TINT is set, every colour drawn keeps its light/dark value but takes the tint's hue. TINT = null draws today's colours untouched. */
+  var TINT = null, TH = null, curHue = 200;
+  function hueRGB(h) {                             /* the pure colour of a hue, 0..1, with its brightness at [3] */
+    h = ((h % 360) + 360) % 360 / 60;
+    var x = 1 - Math.abs(h % 2 - 1), c = h < 1 ? [1, x, 0] : h < 2 ? [x, 1, 0] : h < 3 ? [0, 1, x] : h < 4 ? [0, x, 1] : h < 5 ? [x, 0, 1] : [1, 0, x];
+    c[3] = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; return c;
+  }
+  function tintRGB(r, g, b) {
+    var y = Math.min(0.8, (0.299 * r + 0.587 * g + 0.114 * b) / 255), p = TINT, k;   /* capped so white things (snow, stars) still take the colour */
+    if (y <= p[3]) { k = y / p[3] * 255; return [p[0] * k, p[1] * k, p[2] * k]; }
+    k = (y - p[3]) / (1 - p[3]);
+    return [(p[0] + (1 - p[0]) * k) * 255, (p[1] + (1 - p[1]) * k) * 255, (p[2] + (1 - p[2]) * k) * 255];
+  }
+  function tintCss(s) {
+    var m = s.match(/[\d.]+(?:e-?\d+)?/g); if (!m || m.length < 3) return s;
+    return 'rgba(' + tintRGB(+m[0], +m[1], +m[2]).map(Math.round).join(',') + ',' + (m.length > 3 ? +m[3] : 1) + ')';
+  }
+  (function () {
+    var d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'fillStyle'), lin = cx.createLinearGradient, rad = cx.createRadialGradient;
+    Object.defineProperty(cx, 'fillStyle', { configurable: true, get: function () { return d.get.call(this); },
+      set: function (v) { d.set.call(this, TINT && typeof v === 'string' ? tintCss(v) : v); } });
+    function wrap(gr) { if (TINT) { var add = gr.addColorStop; gr.addColorStop = function (o, c) { add.call(gr, o, tintCss(c)); }; } return gr; }
+    cx.createLinearGradient = function () { return wrap(lin.apply(cx, arguments)); };
+    cx.createRadialGradient = function () { return wrap(rad.apply(cx, arguments)); };
+  })();
+  function layer(on) { TINT = on ? TH : null; }
+  var P = [], STARS = [], CLOUDS = [], W = 1, H = 1, Wa = 1, Ha = 1, scale = 1, g = 1, clockT = 0;
+  var T = 0, B = 0.35, SP = 1, A = 0.6;          /* T: effect clock (follows the speed slider), B: brightness, A: alpha for solid scene art */
+  var i, j;
+  function rnd(n) { return Math.floor(Math.random() * n); }
+  for (i = 0; i < 900; i++) P.push({ x: Math.random(), y: Math.random(), z: Math.random(), t: Math.random() * 6.28 });
+  for (i = 0; i < 70; i++) STARS.push({ x: Math.random(), y: Math.random() * 0.55, t: Math.random() * 6.28, s: 0.5 + Math.random() * 1.5 });
+  for (i = 0; i < 8; i++) {
+    var nb = 4 + Math.floor(Math.random() * 3), bl = [];
+    for (j = 0; j < nb; j++) {
+      var mid = 1 - Math.abs(j - (nb - 1) / 2) / nb;
+      bl.push({ dx: j * 5 + Math.round(Math.random() * 2), r: Math.round(3 + mid * 4 + Math.random() * 2) });
+    }
+    CLOUDS.push({ x: (i + Math.random() * 0.6) / 8, y: 9 + Math.round(Math.random() * 11), sp: 0.6 + Math.random() * 0.8, bl: bl });
+  }
+
+  /* fire: the classic "doom fire" grid, heat 0..36 rising from the bottom row */
+  var FW = 1, FH = 1, FIRE = new Uint8Array(1), fcell = 2, facc = 0, PAL = [], ftime = 0, EMB = [];
+  (function () {
+    var stops = [[0, [60, 10, 5]], [8, [157, 0, 6]], [16, [251, 73, 52]], [24, [254, 128, 25]], [31, [250, 189, 47]], [36, [251, 241, 199]]];
+    for (var v = 0; v <= 36; v++) {
+      for (var s = 0; s < stops.length - 1; s++) if (v <= stops[s + 1][0]) break;
+      var a = stops[s], b = stops[s + 1], t = (v - a[0]) / (b[0] - a[0]);
+      PAL.push([0, 1, 2].map(function (k) { return Math.round(a[1][k] + (b[1][k] - a[1][k]) * t); }));
+    }
+  })();
+  function fireInit() {
+    fcell = 2 * g; FW = Math.ceil(W / fcell); FH = Math.max(4, Math.ceil(H * 0.8 / fcell));
+    FIRE = new Uint8Array(FW * FH);
+    for (var x = 0; x < FW; x++) FIRE[(FH - 1) * FW + x] = 36;
+    for (var n = 0; n < 90; n++) fireStep();
+  }
+  function fireStep() {
+    var rows = Math.max(4, (0.12 + S.amount / 600 * 0.55) * H / fcell), q = 36 / rows, qi = Math.floor(q), qf = q - qi;
+    /* uneven fuel along the bottom that shifts over time, so the fire has separate tongues that grow and die back */
+    ftime += 1;
+    var base = (FH - 1) * FW;
+    for (var bx = 0; bx < FW; bx++) {
+      var nz = Math.sin(bx * 0.21 + ftime * 0.11) + Math.sin(bx * 0.083 - ftime * 0.07) + Math.sin(bx * 0.47 + ftime * 0.23) * 0.6;
+      FIRE[base + bx] = Math.round(36 * clamp(0.64 + nz * 0.15 + (Math.random() - 0.5) * 0.28));
+    }
+    var gust = S.wind / 50 + Math.sin(ftime * 0.045) * 0.22;
+    for (var x = 0; x < FW; x++) for (var y = 1; y < FH; y++) {
+      var src = y * FW + x, r = Math.floor(Math.random() * 3) - 1;
+      var push = gust + Math.sin(ftime * 0.09 + y * 0.35 + x * 0.05) * 0.25;   /* the flame sways, more the higher it gets */
+      if (Math.random() < Math.abs(push)) r += push > 0 ? 1 : -1;
+      var dst = src - FW + r; if (dst < 0) continue;
+      var v = FIRE[src] - qi - (Math.random() < qf ? 1 : 0);
+      FIRE[dst] = v > 0 ? v : 0;
+    }
+  }
+
+  function size() {
+    var r = stage.getBoundingClientRect(), px = S.style === 'pixel';
+    scale = px ? 1 / 3 : Math.min(window.devicePixelRatio || 1, 2);
+    W = cv.width = sk.width = Math.max(1, Math.round(r.width * scale));
+    H = cv.height = sk.height = Math.max(1, Math.round(r.height * scale));
+    g = px ? 1 : 3 * scale;                       /* one "art pixel" in canvas pixels */
+    Wa = W / g; Ha = H / g;                       /* stage size in art pixels */
+    cv.classList.toggle('px', px);
+    fireInit(); cityInit(); wfInit(); crInit();
+  }
+
+  function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function rgb(c, al) { return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + (al == null ? 1 : al) + ')'; }
+  function R(x, y, w, h) { cx.fillRect(Math.round(x) * g, Math.round(y) * g, w * g, h * g); }   /* a block, in art pixels */
+  function disc(c, x, y, r, maxY) {
+    x = Math.round(x); y = Math.round(y);
+    var top = maxY == null ? r : Math.min(r, maxY);
+    for (var yy = -r; yy <= top; yy++) {
+      var half = Math.floor(Math.sqrt(r * r - yy * yy) + 0.5);
+      c.fillRect((x - half) * g, (y + yy) * g, 2 * half * g, g);
+    }
+  }
+  function hourNow() {
+    if (S.clock === 'hand') return S.hour;
+    var d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+  }
+  function moonPhase() {                           /* 0 new, 0.5 full */
+    var days = (Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000;
+    return ((days / 29.530588) % 1 + 1) % 1;
+  }
+
+  function drawSky(dt, time) {
+    var h = hourNow(), b = S.bright / 100;
+    var df = clamp((h - 5.25) / 1.5) * clamp((18.75 - h) / 1.5);
+    var dk = Math.max(0, 1 - Math.min(Math.abs(h - 6), Math.abs(h - 18)) / 1.5);
+    var tint = mix(mix([35, 55, 110], [131, 165, 152], df), [254, 128, 25], dk * 0.8);
+    var gr = cx.createLinearGradient(0, 0, 0, H * 0.7);
+    gr.addColorStop(0, rgb(tint, b * 0.6)); gr.addColorStop(1, rgb(tint, 0));
+    cx.fillStyle = gr; cx.fillRect(0, 0, W, H * 0.7);
+
+    var nf = 1 - df;
+    if (nf > 0.02) for (var i = 0; i < STARS.length; i++) {
+      var s = STARS[i], tw = 0.55 + 0.45 * Math.sin(s.t + time * s.s);
+      cx.fillStyle = rgb([235, 219, 178], clamp(b * 1.6) * nf * tw);
+      cx.fillRect(Math.round(s.x * Wa) * g, Math.round(s.y * Ha) * g, g, g);
+    }
+
+    sx.clearRect(0, 0, W, H);
+    var f = (h - 6) / 12;
+    if (f > -0.06 && f < 1.06) {
+      var X = f * Wa, Y = Ha * (0.32 - 0.24 * Math.sin(Math.PI * clamp(f)));
+      sx.fillStyle = 'rgba(250,189,47,.14)'; disc(sx, X, Y, 14);
+      sx.fillStyle = 'rgba(250,189,47,.28)'; disc(sx, X, Y, 10);
+      sx.fillStyle = rgb(mix([250, 189, 47], [254, 128, 25], dk)); disc(sx, X, Y, 7);
+      sx.fillStyle = rgb(mix([251, 241, 199], [250, 189, 47], dk)); disc(sx, X - 1, Y - 1, 4);
+    }
+    var hm = (h - 18 + 24) % 24; if (hm > 23) hm -= 24;
+    if (hm > -0.7 && hm < 12.7) {
+      var fm = hm / 12, MX = fm * Wa, MY = Ha * (0.32 - 0.24 * Math.sin(Math.PI * clamp(fm)));
+      var p = moonPhase(), lit = (1 - Math.cos(2 * Math.PI * p)) / 2;
+      sx.fillStyle = 'rgb(213,196,161)'; disc(sx, MX, MY, 6);
+      sx.fillStyle = 'rgb(168,153,132)'; sx.fillRect((Math.round(MX) - 2) * g, (Math.round(MY) - 2) * g, 2 * g, g); sx.fillRect((Math.round(MX) + 1) * g, (Math.round(MY) + 2) * g, g, g);
+      sx.globalCompositeOperation = 'destination-out';
+      sx.fillStyle = 'rgba(0,0,0,.88)'; disc(sx, MX + (p < 0.5 ? -1 : 1) * 12 * lit, MY, 6);
+      sx.globalCompositeOperation = 'source-over';
+    }
+    if (S.sky === 'cloudy') {
+      var light = mix(mix([102, 92, 84], [213, 196, 161], df), [254, 128, 25], dk * 0.45), dark = mix(light, [29, 32, 33], 0.3);
+      var n = Math.max(3, Math.min(8, Math.round(Wa / 42)));
+      for (var c = 0; c < n; c++) {
+        var cl = CLOUDS[c];
+        cl.x += dt * (0.006 + S.wind / 100 * 0.05) * (S.speed / 100) * cl.sp;
+        if (cl.x > 1) cl.x -= 1; else if (cl.x < 0) cl.x += 1;
+        var cxp = cl.x * (Wa + 80) - 50, k;
+        sx.fillStyle = rgb(dark); for (k = 0; k < cl.bl.length; k++) disc(sx, cxp + cl.bl[k].dx, cl.y + 1, cl.bl[k].r, 1);
+        sx.fillStyle = rgb(light); for (k = 0; k < cl.bl.length; k++) disc(sx, cxp + cl.bl[k].dx, cl.y - 1, cl.bl[k].r, 0);
+      }
+    }
+    cx.globalAlpha = Math.min(0.9, b * 1.3); cx.drawImage(sk, 0, 0); cx.globalAlpha = 1;
+  }
+
+  function drawFire(dt) {
+    facc += dt * (S.speed / 100) * 28;
+    var steps = 0; while (facc >= 1 && steps < 3) { fireStep(); facc -= 1; steps++; }
+    if (facc > 3) facc = 0;
+    var b = Math.min(1, S.bright / 100 * 1.5), oy = H - FH * fcell, sp = S.speed / 100;
+    var tall = (0.12 + S.amount / 600 * 0.55) * H;
+    /* warm glow on the "ground", breathing a little */
+    var gl = cx.createLinearGradient(0, H, 0, H - tall * 1.5);
+    gl.addColorStop(0, 'rgba(254,128,25,' + b * (0.26 + 0.05 * Math.sin(ftime * 0.3)) + ')'); gl.addColorStop(1, 'rgba(254,128,25,0)');
+    cx.fillStyle = gl; cx.fillRect(0, H - tall * 1.5, W, tall * 1.5);
+    for (var y = 0; y < FH; y++) for (var x = 0; x < FW; x++) {
+      var v = FIRE[y * FW + x]; if (!v) continue;
+      cx.fillStyle = rgb(PAL[v], b * Math.min(1, v / 10));
+      cx.fillRect(x * fcell, oy + y * fcell, fcell, fcell);
+    }
+    /* embers: sparks that break off the flames, rise, drift with the wind and cool from yellow to red */
+    var want = dt * sp * (3 + S.amount / 30);
+    while (want > 0 && EMB.length < 160) {
+      if (Math.random() < want) {
+        var ex = Math.floor(Math.random() * FW), ey = FH - 1 - Math.floor(Math.random() * tall * 0.7 / fcell);
+        if (ey > 0 && FIRE[ey * FW + ex] > 8) {
+          var life = 1.2 + Math.random() * 2;
+          EMB.push({ x: ex * fcell, y: oy + ey * fcell, vx: (Math.random() - 0.5) * H * 0.05, vy: -H * (0.1 + Math.random() * 0.2), t: life, life: life, w: Math.random() * 6.28 });
+        }
+      }
+      want -= 1;
+    }
+    for (var e = EMB.length - 1; e >= 0; e--) {
+      var m = EMB[e]; m.t -= dt;
+      if (m.t <= 0 || m.y < 0) { EMB.splice(e, 1); continue; }
+      m.w += dt * 5;
+      m.x += dt * sp * (m.vx + S.wind / 50 * H * 0.12 + Math.sin(m.w) * H * 0.03);
+      m.y += dt * sp * m.vy;
+      var fr = m.t / m.life;
+      cx.fillStyle = rgb(PAL[Math.round(12 + fr * 22)], b * Math.min(1, fr * 2));
+      cx.fillRect(Math.round(m.x / g) * g, Math.round(m.y / g) * g, g, g);
+    }
+  }
+
+  /* everything that falls: rain, thunderstorm rain, snow, blizzard, leaves, petals */
+  var LEAF = [[254, 128, 25], [214, 93, 14], [250, 189, 47], [204, 36, 29], [215, 153, 33]];
+  var PETAL = [[211, 134, 155], [234, 182, 196], [251, 241, 199], [211, 134, 155]];
+  function drawFall(dt) {
+    var kd = S.kind, px = S.style === 'pixel', u = px ? 1 : scale, b = S.bright / 100, sp = S.speed / 100, wind = S.wind / 100;
+    var rain = kd === 'rain' || kd === 'thunder', bliz = kd === 'blizzard', leaf = kd === 'leaves' || kd === 'petals';
+    var n = Math.min(P.length, Math.round(leaf ? Math.max(6, S.amount / 4) : rain && kd === 'thunder' ? S.amount * 1.5 : bliz ? S.amount * 1.5 : S.amount));
+    var fall = kd === 'thunder' ? 1.9 : 1.5, dir = S.wind < 0 ? -1 : 1, gust = 1 + 0.45 * Math.sin(T * 0.8), cols = kd === 'petals' ? PETAL : LEAF;
+    if (bliz) { cx.fillStyle = 'rgba(235,219,178,' + b * 0.1 * gust + ')'; cx.fillRect(0, 0, W, H); }
+    for (var i = 0; i < n; i++) {
+      var p = P[i], z = 0.35 + p.z * 0.65;
+      if (rain) { p.y += dt * sp * fall * z; p.x += dt * sp * fall * z * wind * (H / W); }
+      else if (bliz) { p.t += dt * (2 + p.z * 2); p.y += dt * sp * (0.3 * z + Math.sin(p.t) * 0.04); p.x += dt * sp * dir * (0.55 + Math.abs(wind)) * gust * z; }
+      else if (leaf) { p.t += dt * sp * (1.2 + p.z * 1.6); p.y += dt * sp * 0.085 * z * (1 + 0.5 * Math.sin(p.t)); p.x += dt * sp * (wind * 0.28 * z + Math.sin(p.t * 0.7) * 0.05) * (H / W); }
+      else { p.t += dt * (0.6 + p.z); p.y += dt * sp * 0.16 * z; p.x += dt * (sp * 0.16 * z * wind * 2 + Math.sin(p.t) * 0.012) * (H / W); }
+      if (p.y > 1.05) { p.y = -0.05; p.x = Math.random(); }
+      if (p.x > 1.05) p.x -= 1.1; else if (p.x < -0.05) p.x += 1.1;
+      var X = p.x * W, Y = p.y * H, al = b * (0.3 + 0.7 * p.z);
+      if (rain) {
+        var len = (px ? 4 : 14 * u) * z * (0.6 + sp * 0.5);
+        cx.fillStyle = cx.strokeStyle = 'rgba(131,165,152,' + al + ')';
+        if (px) { for (var k = 0; k < len; k++) cx.fillRect(Math.round(X - wind * k), Math.round(Y - k), 1, 1); }
+        else { cx.lineWidth = u * (0.8 + p.z * 0.6); cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(X - wind * len, Y - len); cx.stroke(); }
+      } else if (bliz) {
+        cx.fillStyle = 'rgba(235,219,178,' + Math.min(1, al * 1.2) + ')';
+        R(p.x * Wa, p.y * Ha, p.z > 0.6 ? 3 : 2, 1);
+      } else if (leaf) {
+        cx.fillStyle = rgb(cols[i % cols.length], Math.min(1, al * 1.9));
+        var fl = Math.sin(p.t * 2.2), ax = p.x * Wa, ay = p.y * Ha;      /* the leaf turns over as it falls */
+        if (fl > 0.35) R(ax, ay, p.z > 0.5 ? 3 : 2, 1); else if (fl < -0.35) R(ax, ay, 1, 2); else R(ax, ay, 2, p.z > 0.5 ? 2 : 1);
+      } else {
+        cx.fillStyle = 'rgba(235,219,178,' + al + ')';
+        if (px) { var s = p.z > 0.75 ? 2 : 1; cx.fillRect(Math.round(X), Math.round(Y), s, s); }
+        else { cx.beginPath(); cx.arc(X, Y, u * (0.8 + p.z * 1.6), 0, 6.283); cx.fill(); }
+      }
+    }
+  }
+
+  /* lightning: a jagged bolt with side branches and a double flash */
+  var LT = { next: 1.2, flash: 0, bolt: [] };
+  function drawLightning(dt) {
+    LT.next -= dt * SP;
+    if (LT.next <= 0) {
+      LT.next = 2 + Math.random() * 5; LT.flash = 1; LT.bolt = [];
+      var x = Wa * (0.15 + Math.random() * 0.7), end = Ha * (0.55 + Math.random() * 0.4), dx = 0, run = 0, br = [], y, q;
+      for (y = 0; y < end; y++) {
+        if (run-- <= 0) { dx = (Math.random() - 0.5) * 2.6; run = 2 + Math.random() * 6; }
+        x += dx; LT.bolt.push([x, y, 2]);
+        if (y > 8 && Math.random() < 0.04) br.push([x, y, dx > 0 ? -1 : 1]);
+      }
+      br.forEach(function (o) {
+        var bx = o[0], len = 8 + Math.random() * 20, d = o[2] * (0.6 + Math.random());
+        for (q = 0; q < len; q++) { bx += d + (Math.random() - 0.5) * 1.5; LT.bolt.push([bx, o[1] + q, 1]); }
+      });
+    }
+    if (LT.flash > 0) {
+      LT.flash -= dt * 2.4;
+      var f = Math.max(0, LT.flash), fl = f * (f > 0.55 && f < 0.72 ? 0.2 : 1);
+      cx.fillStyle = 'rgba(213,196,161,' + fl * B * 0.45 + ')'; cx.fillRect(0, 0, W, H);
+      cx.fillStyle = 'rgba(251,241,199,' + Math.min(1, fl * (0.45 + B)) + ')';
+      for (var n = 0; n < LT.bolt.length; n++) R(LT.bolt[n][0], LT.bolt[n][1], LT.bolt[n][2], 1);
+    }
+  }
+
+  /* fog: slow drifting banks, thicker near the ground, in chunky blocks */
+  function drawFog() {
+    var c = 4, drift = T * (5 + S.wind * 0.25), st = [null, 'rgba(213,196,161,' + B * 0.14 + ')', 'rgba(213,196,161,' + B * 0.3 + ')', 'rgba(213,196,161,' + B * 0.46 + ')'];
+    for (var y = 0; y < Ha; y += c) {
+      var depth = 0.4 + 0.6 * y / Ha;
+      for (var x = 0; x < Wa; x += c) {
+        var xx = x - drift;
+        var v = Math.sin(xx * 0.021 + y * 0.013) + Math.sin(xx * 0.047 + y * 0.09 + T * 0.2) * 0.6 + Math.sin(y * 0.11 + T * 0.13 + xx * 0.008) * 0.5;
+        v = (v / 4.2 + 0.5) * depth;
+        var lv = v > 0.6 ? 3 : v > 0.47 ? 2 : v > 0.36 ? 1 : 0;
+        if (!lv) continue;
+        cx.fillStyle = st[lv]; R(x, y, c, c);
+      }
+    }
+  }
+
+  /* fireflies: wander slowly and pulse */
+  var FF = [];
+  for (i = 0; i < 26; i++) FF.push({ x: Math.random(), y: 0.25 + Math.random() * 0.7, p: Math.random() * 6.28, s: 0.6 + Math.random() * 0.8 });
+  function drawFlies() {
+    for (var i = 0; i < FF.length; i++) {
+      var f = FF[i], t = T * f.s + f.p;
+      var X = (f.x + Math.sin(t * 0.31) * 0.06 + Math.sin(t * 0.13 + i) * 0.04) * Wa, Y = (f.y + Math.cos(t * 0.27 + i) * 0.06) * Ha;
+      var gl = Math.sin(t * 1.3 + i); gl = gl > 0 ? gl * gl : 0;
+      if (gl < 0.04) continue;
+      var c = i % 3 ? [184, 187, 38] : [250, 189, 47];
+      if (gl > 0.4) { cx.fillStyle = rgb(c, Math.min(1, B * 0.9) * gl); R(X - 1, Y, 3, 1); R(X, Y - 1, 1, 3); }
+      cx.fillStyle = rgb(c, Math.min(1, B * 2.6) * gl); R(X, Y, 1, 1);
+    }
+  }
+
+  /* aurora: curtains of light that ripple sideways, bright at the lower edge */
+  var AUR = [[177, 98, 134], [131, 165, 152], [142, 192, 124], [142, 192, 124], [184, 187, 38]];
+  function drawAurora() {
+    var t = T * 0.35, a = Math.min(1, B * 1.5);
+    for (var x = 0; x < Wa; x += 2) {
+      var w = Math.sin(x * 0.035 + t) + Math.sin(x * 0.011 - t * 0.6) * 1.3 + Math.sin(x * 0.09 + t * 1.7) * 0.4;
+      var inten = clamp(0.5 + w * 0.3);
+      if (inten < 0.08) continue;
+      var top = Ha * (0.05 + 0.05 * Math.sin(x * 0.017 + t * 0.4)), seg = Math.ceil(Ha * (0.1 + 0.28 * inten) / 5);
+      for (var k = 0; k < 5; k++) { cx.fillStyle = rgb(AUR[k], a * inten * (0.14 + k * 0.12)); R(x, top + k * seg, 2, seg); }
+    }
+  }
+
+  /* shooting stars: one every few seconds, with a fading tail */
+  var SS = { next: 0.8, list: [] };
+  function drawShoot(dt) {
+    SS.next -= dt * SP;
+    if (SS.next <= 0) {
+      SS.next = 1.5 + Math.random() * 4;
+      var d = Math.random() < 0.5 ? -1 : 1, v = 110 + Math.random() * 70, an = 0.3 + Math.random() * 0.4;
+      SS.list.push({ x: Wa * (0.2 + Math.random() * 0.6), y: Ha * Math.random() * 0.3, dx: d * Math.cos(an), dy: Math.sin(an), v: v, t: 0, life: 0.6 + Math.random() * 0.5 });
+    }
+    for (var i = SS.list.length - 1; i >= 0; i--) {
+      var s = SS.list[i]; s.t += dt * SP;
+      if (s.t > s.life) { SS.list.splice(i, 1); continue; }
+      s.x += s.dx * s.v * dt * SP; s.y += s.dy * s.v * dt * SP;
+      var fade = Math.sin(Math.PI * s.t / s.life), a = Math.min(1, B * 2.6) * fade;
+      for (var k = 14; k >= 0; k--) { cx.fillStyle = 'rgba(251,241,199,' + a * (1 - k / 15) + ')'; R(s.x - s.dx * k, s.y - s.dy * k, 1, 1); }
+    }
+  }
+
+  /* ---------- scenes ---------- */
+
+  /* campfire: a small fire on crossed logs in the bottom right corner */
+  var CF = { w: 22, h: 28, a: null, t: 0, acc: 0, emb: [] };
+  function cfStep() {
+    CF.t++;
+    var w = CF.w, h = CF.h, a = CF.a, base = (h - 1) * w, c = (w - 1) / 2, x, y;
+    for (x = 0; x < w; x++) {
+      var sh = 1 - Math.abs(x - c) / (c + 1);
+      a[base + x] = sh < 0.22 ? 0 : Math.round(36 * clamp(sh * 1.3 + (Math.random() - 0.5) * 0.35 + Math.sin(CF.t * 0.2 + x) * 0.1));
+    }
+    var lean = S.wind / 120;
+    for (x = 0; x < w; x++) for (y = 1; y < h; y++) {
+      var src = y * w + x, r = rnd(3) - 1;
+      if (Math.random() < Math.abs(lean)) r += lean > 0 ? 1 : -1;
+      var dst = src - w + r; if (dst < 0) continue;
+      var v = a[src] - 1 - (Math.random() < 0.7 ? 1 : 0);
+      a[dst] = v > 0 ? v : 0;
+    }
+  }
+  CF.a = new Uint8Array(CF.w * CF.h); for (i = 0; i < 50; i++) cfStep();
+  function drawCampfire(dt) {
+    CF.acc += dt * SP * 24;
+    var n = 0; while (CF.acc >= 1 && n < 3) { cfStep(); CF.acc -= 1; n++; }
+    if (CF.acc > 3) CF.acc = 0;
+    var c = 2, ox = Math.round(Wa - CF.w * c - 12), by = Math.round(Ha - 7), oy = by - CF.h * c, mx = ox + CF.w, a = Math.min(1, B * 2);
+    var gl = cx.createRadialGradient(mx * g, by * g, 0, mx * g, by * g, 70 * g);
+    gl.addColorStop(0, 'rgba(254,128,25,' + B * (0.42 + 0.06 * Math.sin(CF.t * 0.35)) + ')'); gl.addColorStop(1, 'rgba(254,128,25,0)');
+    cx.fillStyle = gl; cx.fillRect((mx - 70) * g, (by - 70) * g, 140 * g, 76 * g);
+    cx.fillStyle = rgb([80, 73, 69], a); R(ox - 4, by + 1, 5, 3); R(ox + CF.w * c - 1, by + 1, 5, 3); R(ox + 6, by + 3, 4, 2); R(ox + CF.w * c - 12, by + 3, 5, 2);
+    cx.fillStyle = rgb([92, 54, 26], a); R(ox + 2, by, CF.w * c - 4, 3);
+    cx.fillStyle = rgb([134, 82, 40], a); R(ox + 7, by - 3, CF.w * c - 14, 3); R(ox + 2, by, 2, 3); R(ox + CF.w * c - 4, by, 2, 3);
+    for (var y = 0; y < CF.h; y++) for (var x = 0; x < CF.w; x++) {
+      var v = CF.a[y * CF.w + x]; if (!v) continue;
+      cx.fillStyle = rgb(PAL[v], Math.min(1, B * 1.7) * Math.min(1, v / 9)); R(ox + x * c, oy + y * c, c, c);
+    }
+    if (CF.emb.length < 10 && Math.random() < dt * SP * 5) CF.emb.push({ x: mx + (Math.random() - 0.5) * 14, y: by - 16, vx: (Math.random() - 0.5) * 8, t: 0, life: 1 + Math.random() * 1.6 });
+    for (var e = CF.emb.length - 1; e >= 0; e--) {
+      var m = CF.emb[e]; m.t += dt * SP;
+      if (m.t > m.life) { CF.emb.splice(e, 1); continue; }
+      m.y -= dt * SP * 22; m.x += dt * SP * (m.vx + S.wind * 0.3 + Math.sin(m.t * 6 + e) * 6);
+      var fr = 1 - m.t / m.life;
+      cx.fillStyle = rgb(PAL[Math.round(12 + fr * 22)], Math.min(1, B * 2.2) * fr); R(m.x, m.y, 1, 1);
+    }
+  }
+
+  /* ocean: four rolling wave bands with foam on the crests and a small boat */
+  var OL = [[0.68, 2, 0.060, 0.9, [80, 115, 120]], [0.74, 2.5, 0.045, -1.1, [69, 133, 136]], [0.81, 3, 0.034, 1.4, [40, 110, 125]], [0.89, 3.5, 0.026, -1.7, [7, 102, 120]]];
+  function waveY(l, x) { return Ha * l[0] + l[1] * Math.sin(x * l[2] + T * l[3]) + l[1] * 0.45 * Math.sin(x * l[2] * 2.7 - T * l[3] * 1.4); }
+  function drawOcean() {
+    var a = Math.min(1, B * 1.7);
+    for (var n = 0; n < OL.length; n++) {
+      var l = OL[n], body = rgb(l[4], a * 0.62), top = rgb([131, 165, 152], a * 0.8), foam = rgb([235, 219, 178], a * 0.9);
+      if (n === 2) {                                /* the boat rides the band behind this one */
+        var bx = Math.round((T * 3.5) % (Wa + 40)) - 20, by = Math.round(waveY(OL[1], bx + 4)) - 1;
+        cx.fillStyle = rgb([134, 82, 40], a); R(bx, by, 10, 2); R(bx + 1, by + 2, 8, 1);
+        cx.fillStyle = rgb([80, 73, 69], a); R(bx + 4, by - 9, 1, 9);
+        cx.fillStyle = rgb([235, 219, 178], a); for (var k = 0; k < 7; k++) R(bx + 5, by - 9 + k, 1 + Math.floor(k * 0.7), 1);
+      }
+      for (var x = 0; x < Wa; x++) {
+        var yy = Math.round(waveY(l, x));
+        cx.fillStyle = body; cx.fillRect(x * g, yy * g, g, H - yy * g);
+        cx.fillStyle = Math.sin(x * l[2] + T * l[3]) > 0.78 ? foam : top; cx.fillRect(x * g, yy * g, g, g);
+      }
+    }
+  }
+
+  /* city skyline: two rows of buildings, windows switch on and off, red lights blink on the masts */
+  var CITY = { far: [], near: [], wins: [] };
+  function cityInit() {
+    CITY = { far: [], near: [], wins: [] };
+    var x = -2, w, h, wx, wy;
+    while (x < Wa) { w = 8 + rnd(10); CITY.far.push([x, w, Math.round(Ha * (0.2 + Math.random() * 0.22))]); x += w + rnd(3); }
+    x = -3;
+    while (x < Wa) {
+      w = 11 + rnd(14); h = Math.round(Ha * (0.1 + Math.random() * 0.3));
+      CITY.near.push({ x: x, w: w, h: h, ant: h > Ha * 0.27 });
+      for (wy = 3; wy < h - 3; wy += 4) for (wx = 2; wx < w - 3; wx += 3) CITY.wins.push({ x: x + wx, y: wy - h, on: Math.random() < 0.42, c: Math.random() < 0.85 ? 0 : 1 });
+      x += w + 1 + rnd(4);
+    }
+  }
+  function drawCity(dt) {
+    var a = Math.min(1, B * 2.4), n, b;
+    cx.fillStyle = rgb([60, 56, 54], a);
+    for (n = 0; n < CITY.far.length; n++) { b = CITY.far[n]; R(b[0], Ha - b[2], b[1], b[2] + 1); }
+    cx.fillStyle = rgb([24, 26, 27], a);
+    for (n = 0; n < CITY.near.length; n++) { b = CITY.near[n]; R(b.x, Ha - b.h, b.w, b.h + 1); if (b.ant) R(b.x + (b.w >> 1), Ha - b.h - 6, 1, 6); }
+    if (Math.random() < dt * SP * 5 && CITY.wins.length) { var wn = CITY.wins[rnd(CITY.wins.length)]; wn.on = !wn.on; }
+    var st = [rgb([250, 189, 47], Math.min(1, B * 2.1)), rgb([131, 165, 152], Math.min(1, B * 2.1))];
+    for (n = 0; n < CITY.wins.length; n++) { var wd = CITY.wins[n]; if (!wd.on) continue; cx.fillStyle = st[wd.c]; R(wd.x, Ha + wd.y, 2, 2); }
+    if (Math.sin(T * 3) > 0) {
+      cx.fillStyle = rgb([251, 73, 52], Math.min(1, B * 2.6));
+      for (n = 0; n < CITY.near.length; n++) { b = CITY.near[n]; if (b.ant) R(b.x + (b.w >> 1), Ha - b.h - 7, 1, 1); }
+    }
+  }
+
+  /* waterfall: a rock chute on the right, water streaks, foam and mist where it lands */
+  var WF = { x: 0, w: 20, st: [], mist: [] };
+  function wfInit() {
+    WF = { x: Math.round(Wa * 0.72), w: Math.max(16, Math.round(Wa * 0.13)), st: [], mist: [] };
+    for (var n = 0; n < WF.w * 5; n++) WF.st.push({ c: rnd(WF.w), y: Math.random(), l: 3 + rnd(9), v: 0.55 + Math.random() * 0.6, br: Math.random() < 0.35 });
+    for (n = 0; n < 46; n++) WF.mist.push({ x: Math.random(), y: Math.random(), t: Math.random() * 6.28 });
+  }
+  function drawWaterfall(dt) {
+    var a = Math.min(1, B * 1.9), x = WF.x, w = WF.w, pool = Math.round(Ha - 9), y, n;
+    for (y = 0; y < pool; y += 5) {
+      var jl = (y * 7 + 3) % 5, jr = (y * 11 + 1) % 5;
+      cx.fillStyle = rgb([60, 56, 54], a); R(x - 7 - jl, y, 7 + jl, 5); R(x + w, y, 7 + jr, 5);
+      cx.fillStyle = rgb([80, 73, 69], a); R(x - 7 - jl, y, 2, 1); R(x + w + 4 + jr, y + 2, 2, 1);
+    }
+    cx.fillStyle = rgb([69, 133, 136], a * 0.72); R(x, 0, w, pool);
+    for (n = 0; n < WF.st.length; n++) {
+      var s = WF.st[n]; s.y += dt * SP * s.v; if (s.y > 1) { s.y -= 1.1; s.c = rnd(w); }
+      var sy = Math.round(s.y * pool), len = Math.min(s.l, pool - sy); if (len <= 0 || sy < 0) continue;
+      cx.fillStyle = s.br ? rgb([235, 219, 178], a * 0.85) : rgb([131, 165, 152], a); R(x + s.c, sy, 1, len);
+    }
+    cx.fillStyle = rgb([7, 102, 120], a * 0.8); R(x - 22, pool, w + 44, Ha - pool + 1);
+    cx.fillStyle = rgb([131, 165, 152], a * 0.8);
+    for (n = 0; n < 4; n++) R(x - 20 + ((T * (7 + n * 2) + n * 17) % (w + 34)), pool + 2 + n * 2, 5, 1);
+    cx.fillStyle = rgb([251, 241, 199], a);
+    for (n = -2; n < w + 2; n++) if (Math.sin(n * 1.7 + T * 9) > -0.2) R(x + n, pool - 1 - (Math.sin(n * 2.3 + T * 7) > 0.4 ? 1 : 0), 1, 2);
+    for (n = 0; n < WF.mist.length; n++) {
+      var m = WF.mist[n], up = (m.y + T * 0.14) % 1;
+      cx.fillStyle = 'rgba(235,219,178,' + a * 0.55 * (1 - up) + ')';
+      R(x - 10 + m.x * (w + 20) + Math.sin(T * 1.4 + m.t) * 3, pool - 1 - up * 20, 1, 1);
+    }
+  }
+
+  /* aquarium: tinted water, fish going both ways, swaying weed, bubbles */
+  var SPR = [
+    ['b..aaaa..', 'bbaaaaea.', 'bbaaaaaaa', 'bbaaaaaa.', 'b..aaaa..'],
+    ['b.aaa.', 'bbaaea', 'b.aaa.'],
+    ['...b...', '..aab..', 'b.aaaa.', 'bbaaaea', 'b.aaaa.', '..aab..', '...b...'],
+    ['b..aaaaa...', 'bbaabaabea.', 'bbaabaabaaa', 'b..aaaaa...']
+  ];
+  var FCOL = [[[254, 128, 25], [250, 189, 47]], [[250, 189, 47], [214, 93, 14]], [[142, 192, 124], [69, 133, 136]], [[211, 134, 155], [177, 98, 134]], [[251, 73, 52], [235, 219, 178]], [[131, 165, 152], [235, 219, 178]]];
+  var FISH = [], BUB = [], WEED = [];
+  for (i = 0; i < 10; i++) FISH.push({ s: i % SPR.length, c: i % FCOL.length, x: Math.random(), y: 0.1 + Math.random() * 0.68, v: (0.025 + Math.random() * 0.045) * (i % 2 ? 1 : -1), p: Math.random() * 6.28 });
+  for (i = 0; i < 28; i++) BUB.push({ x: Math.random(), y: Math.random(), v: 0.05 + Math.random() * 0.09, p: Math.random() * 6.28, big: Math.random() < 0.3 });
+  for (i = 0; i < 9; i++) WEED.push({ x: (i + 0.2 + Math.random() * 0.6) / 9, h: 12 + rnd(22), p: Math.random() * 6.28 });
+  function sprite(rows, X, Y, flip, cols) {
+    X = Math.round(X); Y = Math.round(Y);
+    for (var r = 0; r < rows.length; r++) for (var c = 0, row = rows[r]; c < row.length; c++) {
+      var ch = row.charAt(flip ? row.length - 1 - c : c); if (ch === '.') continue;
+      cx.fillStyle = cols[ch]; R(X + c, Y + r, 1, 1);
+    }
+  }
+  function drawAquarium(dt) {
+    var a = Math.min(1, B * 2), n, k;
+    cx.fillStyle = 'rgba(7,102,120,' + B * 0.4 + ')'; cx.fillRect(0, 0, W, H);
+    for (n = 0; n < WEED.length; n++) {
+      var wd = WEED[n], wx = wd.x * Wa;
+      for (k = 0; k < wd.h; k++) {
+        cx.fillStyle = rgb(k % 5 < 3 ? [152, 151, 26] : [121, 116, 14], a * 0.9);
+        R(wx + Math.sin(T * 1.1 + k * 0.28 + wd.p) * (k / wd.h) * 4, Ha - 4 - k, 2, 1);
+      }
+    }
+    cx.fillStyle = rgb([168, 153, 132], a * 0.75);
+    for (n = 0; n < Wa; n += 3) { var sh = 3 + ((n * 7) % 11 > 6 ? 1 : 0); R(n, Ha - sh, 3, sh + 1); }
+    for (n = 0; n < FISH.length; n++) {
+      var f = FISH[n], rows = SPR[f.s], col = FCOL[f.c];
+      f.x += f.v * dt * SP; if (f.x > 1.08) f.x = -0.08; else if (f.x < -0.08) f.x = 1.08;
+      sprite(rows, f.x * Wa, f.y * Ha + Math.sin(T * 0.9 + f.p) * 3, f.v < 0, { a: rgb(col[0], a), b: rgb(col[1], a), e: rgb([29, 32, 33], a) });
+    }
+    for (n = 0; n < BUB.length; n++) {
+      var u = BUB[n]; u.y -= u.v * dt * SP; if (u.y < -0.03) { u.y = 1; u.x = Math.random(); }
+      cx.fillStyle = 'rgba(189,214,198,' + a * 0.7 + ')';
+      var ux = u.x * Wa + Math.sin(T * 2 + u.p) * 2, uy = u.y * Ha;
+      if (u.big) { R(ux, uy, 2, 1); R(ux, uy + 2, 2, 1); R(ux - 1, uy + 1, 1, 1); R(ux + 2, uy + 1, 1, 1); } else R(ux, uy, 1, 1);
+    }
+  }
+
+  /* lanterns: paper lanterns drifting up, nearer ones bigger and brighter */
+  var LAN = [];
+  for (i = 0; i < 16; i++) LAN.push({ x: Math.random(), y: Math.random() * 1.2, z: Math.random(), p: Math.random() * 6.28 });
+  LAN.sort(function (m, n) { return m.z - n.z; });
+  function drawLanterns(dt) {
+    var a = Math.min(1, B * 2.1);
+    for (var n = 0; n < LAN.length; n++) {
+      var l = LAN[n];
+      l.y -= dt * SP * (0.022 + 0.04 * l.z); if (l.y < -0.12) { l.y = 1.1; l.x = Math.random(); }
+      var w = l.z > 0.66 ? 5 : l.z > 0.33 ? 4 : 3, h = w + 1, al = a * (0.45 + 0.55 * l.z);
+      var X = Math.round((l.x + Math.sin(T * 0.4 + l.p) * 0.02 + S.wind / 50 * 0.04 * (1 - l.y)) * Wa), Y = Math.round(l.y * Ha);
+      var fl = 0.8 + 0.2 * Math.sin(T * 5 + l.p * 3);
+      cx.fillStyle = 'rgba(254,128,25,' + al * 0.13 + ')'; R(X - 3, Y - 3, w + 6, h + 6); R(X - 1, Y - 1, w + 2, h + 2);
+      cx.fillStyle = rgb([214, 93, 14], al); R(X + 1, Y - 1, w - 2, 1); R(X + 1, Y + h, w - 2, 1);
+      cx.fillStyle = rgb([254, 128, 25], al); R(X, Y, w, h);
+      cx.fillStyle = rgb([250, 189, 47], al * fl); R(X + 1, Y + 1, w - 2, h - 2);
+      cx.fillStyle = rgb([251, 241, 199], al * fl); R(X + (w >> 1), Y + h - 2, 1, 1);
+    }
+  }
+
+  /* starfield: stars rushing out from the middle of the window */
+  var SF = [];
+  function sfReset(s, far) { s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1; s.z = far ? 1 : 0.05 + Math.random() * 0.95; }
+  for (i = 0; i < 170; i++) { SF.push({}); sfReset(SF[i], false); }
+  function drawStarfield(dt) {
+    var a = Math.min(1, B * 2.4), hw = Wa / 2, hh = Ha / 2;
+    for (var n = 0; n < SF.length; n++) {
+      var s = SF[n]; s.z -= dt * SP * 0.3;
+      if (s.z <= 0.03) sfReset(s, true);
+      var X = hw + s.x / s.z * hw, Y = hh + s.y / s.z * hh;
+      if (X < 0 || X > Wa || Y < 0 || Y > Ha) { sfReset(s, true); continue; }
+      var near = 1 - s.z;
+      if (s.z < 0.45) { cx.fillStyle = 'rgba(131,165,152,' + a * near * 0.5 + ')'; R(hw + s.x / (s.z + 0.035) * hw, hh + s.y / (s.z + 0.035) * hh, 1, 1); }
+      cx.fillStyle = 'rgba(251,241,199,' + a * (0.25 + 0.75 * near) + ')'; R(X, Y, s.z < 0.2 ? 2 : 1, s.z < 0.2 ? 2 : 1);
+    }
+  }
+
+  /* code rain: columns of small glyphs, a bright head with a fading green tail */
+  var GL = document.createElement('canvas'), GP = [], CR = null;
+  for (i = 0; i < 24; i++) { var bits = 0; for (j = 0; j < 15; j++) if (Math.random() < 0.55) bits |= 1 << j; GP.push(bits); }
+  function crInit() {
+    var gp = Math.max(1, Math.round(g)), n;
+    var cols = Math.ceil(Wa / 4), rows = Math.ceil(Ha / 6);
+    CR = { gp: gp, cols: cols, rows: rows, head: [], v: [], len: [], gl: new Uint8Array(cols * rows) };
+    crBake();
+    for (n = 0; n < cols; n++) { CR.head.push(Math.random() * rows * 1.6 - rows * 0.4); CR.v.push(5 + Math.random() * 11); CR.len.push(6 + rnd(14)); }
+    for (n = 0; n < CR.gl.length; n++) CR.gl[n] = rnd(24);
+  }
+  function crBake() {                              /* the glyph sheet, in today's greens or in the tint */
+    var gp = CR.gp, gx = GL.getContext('2d'), lv = [[251, 241, 199], [184, 187, 38], [152, 151, 26], [104, 112, 36]], n, k;
+    GL.width = 24 * 3 * gp; GL.height = 4 * 5 * gp; CR.key = TINT ? TINT.key : -1;
+    for (k = 0; k < 4; k++) { gx.fillStyle = rgb(TINT ? tintRGB(lv[k][0], lv[k][1], lv[k][2]) : lv[k]); for (n = 0; n < 24; n++) for (var q = 0; q < 15; q++) if (GP[n] >> q & 1) gx.fillRect((n * 3 + q % 3) * gp, (k * 5 + Math.floor(q / 3)) * gp, gp, gp); }
+  }
+  function drawCode(dt) {
+    if (CR.key !== (TINT ? TINT.key : -1)) crBake();
+    var a = Math.min(1, B * 2.2), gp = CR.gp, n, r;
+    for (n = 0; n < CR.cols / 3; n++) CR.gl[rnd(CR.gl.length)] = rnd(24);
+    for (n = 0; n < CR.cols; n++) {
+      CR.head[n] += dt * SP * CR.v[n];
+      if (CR.head[n] - CR.len[n] > CR.rows) { CR.head[n] = -Math.random() * 12; CR.v[n] = 5 + Math.random() * 11; CR.len[n] = 6 + rnd(14); }
+      var hd = Math.floor(CR.head[n]), len = CR.len[n];
+      for (r = Math.max(0, hd - len); r <= hd && r < CR.rows; r++) {
+        var d = hd - r, lv = d === 0 ? 0 : d < 3 ? 1 : d < len * 0.6 ? 2 : 3;
+        cx.globalAlpha = a * (d === 0 ? 1 : 1 - d / len * 0.85);
+        cx.drawImage(GL, CR.gl[r * CR.cols + n] * 3 * gp, lv * 5 * gp, 3 * gp, 5 * gp, n * 4 * g, r * 6 * g, 3 * g, 5 * g);
+      }
+    }
+    cx.globalAlpha = 1;
+  }
+
+  /* lava lamp: slow blobs that merge and split, hot in the middle */
+  var LV = [];
+  for (i = 0; i < 7; i++) LV.push({ r: 0.12 + Math.random() * 0.1, sx: 0.04 + Math.random() * 0.09, sy: 0.1 + Math.random() * 0.16, px: Math.random() * 6.28, py: Math.random() * 6.28 });
+  function drawLava() {
+    var c = 3, cols = Math.ceil(Wa / c), rows = Math.ceil(Ha / c), n = LV.length, bx = [], by = [], rr = [], m = Math.min(Wa, Ha), k, x, y;
+    for (k = 0; k < n; k++) { var b = LV[k]; bx[k] = Wa * (0.5 + 0.42 * Math.sin(T * b.sx + b.px)); by[k] = Ha * (0.5 + 0.46 * Math.sin(T * b.sy + b.py)); rr[k] = m * b.r * m * b.r; }
+    var st = [null, rgb([204, 36, 29], A * 0.5), rgb([254, 128, 25], A * 0.62), rgb([250, 189, 47], A * 0.72)];
+    for (y = 0; y < rows; y++) {
+      var py = (y + 0.5) * c, run = 0, cur = 0;
+      for (x = 0; x <= cols; x++) {
+        var lv = 0;
+        if (x < cols) {
+          var qx = (x + 0.5) * c, f = 0;
+          for (k = 0; k < n; k++) { var dx = qx - bx[k], dy = py - by[k]; f += rr[k] / (dx * dx + dy * dy + 1); }
+          lv = f > 1.8 ? 3 : f > 1.1 ? 2 : f > 0.9 ? 1 : 0;
+        }
+        if (lv !== cur) { if (cur) { cx.fillStyle = st[cur]; R(run * c, y * c, (x - run) * c, c); } cur = lv; run = x; }
+      }
+    }
+  }
+
+  var SCENES = { campfire: drawCampfire, ocean: drawOcean, city: drawCity, waterfall: drawWaterfall, aquarium: drawAquarium, lanterns: drawLanterns, starfield: drawStarfield, code: drawCode, lava: drawLava };
+
+  function draw(dt, time) {
+    B = S.bright / 100; SP = S.speed / 100; A = Math.min(1, B * 1.8); T += dt * SP;
+    curHue = Math.round(S.rainbow ? S.thue + time * 360 / (120 * Math.pow(5 / 120, S.rspeed / 100)) : S.thue) % 360;
+    TH = hueRGB(curHue); TH.key = curHue; TINT = null;
+    cx.clearRect(0, 0, W, H); cx.imageSmoothingEnabled = false;
+    if (S.sky !== 'off') drawSky(dt, time);
+    layer(S.tintExtras);
+    if (S.aurora) drawAurora();
+    if (S.shoot) drawShoot(dt);
+    layer(S.tintScene);
+    if (SCENES[S.scene]) SCENES[S.scene](dt);
+    layer(S.tintWeather);
+    if (S.kind === 'fire') drawFire(dt);
+    else if (S.kind !== 'off') drawFall(dt);
+    if (S.kind === 'thunder') drawLightning(dt);
+    layer(S.tintExtras);
+    if (S.fog) drawFog();
+    if (S.fireflies) drawFlies();
+    TINT = null;
+  }
+
+  /* ---------- picker interface (nothing below runs in the terminal) ---------- */
+
+  /* glass tanks: every slider and switch is a small pixel picture under glass, with a bubble for a knob */
+  var TANKS = [], FISHY = SPR[1];
+  function dot(ax, c, al, x, y, w, h) { ax.fillStyle = rgb(c, al); ax.fillRect(Math.round(x), Math.round(y), w || 1, h || 1); }
+  function hsl(h, s, l) { return 'hsl(' + (((h % 360) + 360) % 360) + ',' + s + '%,' + l + '%)'; }
+  /* the Feel sliders show the picked scene in small (the weather when no scene is picked, a night sky when nothing is).
+     Each one turns only its own knob: how much, how fast, how bright, which way the wind blows. */
+  function hash(n) { n = Math.sin(n * 127.1 + 3.7) * 43758.5453; return n - Math.floor(n); }
+  var THEME = { rain: 'rain', thunder: 'rain', snow: 'snow', blizzard: 'snow', leaves: 'leaves', petals: 'leaves', fire: 'fire' };
+  var THBG = { campfire: [[24, 18, 20], [66, 32, 14]], fire: [[40, 14, 10], [84, 30, 10]], ocean: [[46, 66, 104], [92, 120, 136]], city: [[40, 46, 92], [128, 84, 88]],
+               waterfall: [[58, 112, 116], [30, 74, 84]], aquarium: [[59, 156, 161], [22, 78, 96]], lanterns: [[26, 22, 52], [70, 36, 40]], starfield: [[8, 9, 20], [18, 16, 36]],
+               code: [[8, 20, 12], [12, 30, 14]], lava: [[46, 14, 34], [80, 22, 18]], rain: [[52, 66, 80], [28, 38, 48]], snow: [[58, 70, 92], [32, 40, 58]],
+               leaves: [[84, 62, 38], [40, 32, 24]], petals: [[86, 62, 84], [40, 30, 46]], sky: [[24, 32, 70], [10, 12, 24]] };
+  var OLC = [[69, 133, 136], [40, 110, 125], [7, 102, 120]], HEAT = [34, 29, 22, 13];
+  function themeArt(ax, aw, ah, kind, o, v) {
+    var th = S.scene !== 'none' ? S.scene : THEME[S.kind] || 'sky', bg = THBG[S.scene === 'none' && S.kind === 'petals' ? 'petals' : th], sd = o.seed, t = o.ts, wx = kind === 'wind' ? o.wx : 0;
+    var d = kind === 'amount' ? v : 0.5, lean = kind === 'wind' ? (v - 0.5) * 2 : 0, lum = kind === 'bright' ? v : 0.85, al = 0.45 + 0.55 * lum, k = 0.4 + 0.6 * lum;
+    var keep = TINT, n, x, y, q, s, c, e, cnt;
+    TINT = TH && (S.scene !== 'none' ? S.tintScene : S.tintWeather) ? TH : null;      /* recoloured layers show recoloured here too */
+    function D(c, a, x, y, w, h) { dot(ax, TINT ? tintRGB(c[0], c[1], c[2]) : c, a * al, x, y, w, h); }
+    function wrap(x) { return (x % aw + aw) % aw; }
+    for (y = 0; y < ah; y++) { c = mix(bg[0], bg[1], y / ah); D([c[0] * k, c[1] * k, c[2] * k], 1 / al, 0, y, aw, 1); }
+
+    if (th === 'campfire' || th === 'fire') {                      /* flames: taller with amount, leaning with the wind */
+      var base = th === 'fire' ? 0 : 2;
+      for (x = 0; x < aw; x += 2) {
+        var cl = base ? clamp(Math.sin(x * 0.1 + sd[0][0] * 6) * 2 - 0.6) : 1;
+        if (cl <= 0) continue;
+        var bh = (5 + d * (ah - 5)) * cl * (0.6 + 0.4 * Math.sin(x * 0.55 + t * 6) * Math.sin(x * 0.17 - t * 2.3)) / 4;
+        for (q = 0; q < 4; q++) D(PAL[HEAT[q]], 1, x + lean * (q + 0.5) * bh * 0.7, ah - base - (q + 1) * bh, 2, Math.ceil(bh));
+        if (base) D([134, 82, 40], 1, x, ah - 2, 2, 2);
+      }
+      for (n = 0; n < 3 + d * 9; n++) { s = sd[n % 16]; q = (t * (0.3 + s[2] * 0.4) + s[1]) % 1; D(PAL[30], 1 - q, s[0] * aw + lean * q * 16 + Math.sin(t * 3 + n) * 1.5, (ah - 4) * (1 - q)); }
+    } else if (th === 'ocean') {                                   /* three wave bands and the boat */
+      var amp = 0.7 + d * 2.3, ph = t + wx * 2.5;
+      var wv = function (n, x) { return Math.sin(x * (0.17 - n * 0.04) - ph * (1.3 + n * 0.5)); };
+      for (n = 0; n < 3; n++) {
+        if (n === 1) {
+          x = wrap(ph * 4) / aw * (aw + 16) - 8; y = Math.round(ah * 0.36 + amp * wv(0, x + 3)) - 1;
+          D([134, 82, 40], 1, x, y, 7, 2); D([80, 73, 69], 1, x + 3, y - 6, 1, 6);
+          for (q = 0; q < 5; q++) D([235, 219, 178], 1, x + 4, y - 6 + q, 1 + Math.floor(q * 0.7), 1);
+        }
+        for (x = 0; x < aw; x++) { e = wv(n, x); y = Math.round(ah * (0.36 + n * 0.21) + amp * e); D(OLC[n], 0.8, x, y, 1, ah - y); D(e < -0.75 ? [235, 219, 178] : [131, 165, 152], 0.85, x, y); }
+      }
+    } else if (th === 'city') {                                    /* skyline: amount lights more windows, speed flips them faster */
+      for (x = -2, n = 0; x < aw; n++) { q = 4 + Math.floor(hash(n * 1.3 + sd[1][0] * 40) * 6); D([58, 60, 84], 1, x, ah - 6 - Math.floor(hash(n * 2.9 + 7) * (ah - 9)), q, ah); x += q + 1; }
+      for (x = -1, n = 0; x < aw; n++) {
+        var bw = 6 + Math.floor(hash(n * 1.7 + sd[0][0] * 40) * 8), tall = 5 + Math.floor(hash(n * 3.1 + 2) * (ah - 9)), top = ah - tall;
+        D([18, 20, 22], 1, x, top, bw, tall);
+        for (y = top + 2; y < ah - 2; y += 3) for (q = 1; q < bw - 1; q += 2) {
+          e = hash(n * 17 + q * 5 + y * 31);
+          if (hash(e * 91 + Math.floor(t * 0.3 + e * 9)) < 0.08 + d * 0.8) D(e < 0.85 ? [250, 189, 47] : [131, 165, 152], 1, x + q, y);
+        }
+        if (tall > ah - 8) { D([18, 20, 22], 1, x + (bw >> 1), top - 3, 1, 3); if (Math.sin(t * 3) > 0) D([251, 73, 52], 1, x + (bw >> 1), top - 4); }
+        x += bw + 1 + Math.floor(hash(n * 4.3) * 3);
+      }
+      for (n = 0; n < 4; n++) { s = sd[n]; D(n % 2 ? [251, 73, 52] : [251, 241, 199], 1, wrap(s[0] * aw + t * (14 + s[2] * 10) * (n % 2 ? -1 : 1)), ah - 1, 2, 1); }
+    } else if (th === 'waterfall') {                               /* falling streaks, foam and mist along the bottom */
+      for (n = 0; n < 14 + d * 80; n++) { q = hash(n + 9); y = ((hash(n * 1.7) + t * (0.5 + q * 0.6)) % 1) * (ah + 6) - 6; D(n % 3 ? [131, 165, 152] : [235, 219, 178], 0.9, hash(n * 2.3 + 5) * aw + lean * y * 0.5, y, 1, 3 + Math.floor(q * 4)); }
+      for (x = 0; x < aw; x++) if (Math.sin(x * 1.7 + t * 9) > -0.2) D([251, 241, 199], 1, x, ah - 3 - (Math.sin(x * 2.3 + t * 7) > 0.4 ? 1 : 0), 1, 3);
+      for (n = 0; n < 12; n++) { s = sd[n]; q = (s[1] + t * 0.25) % 1; D([235, 219, 178], 0.6 * (1 - q), s[0] * aw + Math.sin(t * 1.4 + n) * 2 + lean * q * 10, ah - 3 - q * 9); }
+    } else if (th === 'aquarium') {                                /* sand, weed, fish and bubbles */
+      for (x = 0; x < aw; x += 2) D([168, 153, 132], 0.9, x, ah - 2 - ((x * 7) % 11 > 6 ? 1 : 0), 2, 3);
+      for (n = 0; n < 9; n++) { s = sd[n]; q = 4 + Math.floor(s[1] * 6); for (e = 0; e < q; e++) D(e % 3 ? [152, 151, 26] : [184, 187, 38], 1, (n + 0.5) / 9 * aw + lean * e * e * 0.13 + Math.sin(t * 1.6 + n + e * 0.4) * 0.5 * e / q, ah - 3 - e); }
+      for (n = 0; n < 4; n++) {
+        s = sd[n]; var dir = n % 2 ? 1 : -1, col = FCOL[n], fx = wrap(s[0] * aw + t * 20 * (0.6 + s[2] * 0.6) * dir) / aw * (aw + 14) - 7, fy = 2 + n * (ah - 9) / 3.4 + Math.sin(t * 2 + n) * 0.8;
+        for (y = 0; y < FISHY.length; y++) for (q = 0; q < FISHY[y].length; q++) {
+          var ch = FISHY[y].charAt(dir < 0 ? FISHY[y].length - 1 - q : q); if (ch === '.') continue;
+          D(ch === 'a' ? col[0] : ch === 'b' ? col[1] : [29, 32, 33], 1, fx + q, fy + y);
+        }
+      }
+      for (n = 0; n < 1 + d * 14; n++) { s = sd[n]; e = s[2] > 0.7 ? 2 : 1; D([222, 245, 238], 0.85, s[0] * aw + Math.sin(t * 2 + n) * 1.2, ah - ((t * (4 + s[2] * 7) + s[1] * ah) % (ah + 3)), e, e); }
+    } else if (th === 'lanterns') {                                /* paper lanterns drifting up */
+      for (n = 0; n < 2 + d * 12; n++) {
+        s = sd[n % 16]; q = (t * (0.05 + s[2] * 0.06) + s[1]) % 1; x = s[0] * aw + Math.sin(t * 0.8 + n) * 2 + lean * q * 18; y = (ah + 6) * (1 - q) - 5;
+        D([254, 128, 25], 0.16, x - 2, y - 2, 7, 8); D([254, 128, 25], 1, x, y, 3, 4); D([250, 189, 47], 0.8 + 0.2 * Math.sin(t * 5 + n * 3), x + 1, y + 1, 1, 2); D([214, 93, 14], 1, x + 1, y + 4);
+      }
+    } else if (th === 'starfield') {                               /* stars rushing out from the middle; the wind steers */
+      for (n = 0; n < 10 + d * 70; n++) {
+        q = 1 - ((t * 0.3 + hash(n)) % 1) * 0.97; x = aw * (0.5 - lean * 0.35) + (hash(n * 2.1 + 4) * 2 - 1) / q * aw * 0.3; y = ah / 2 + (hash(n * 3.7 + 2) * 2 - 1) / q * ah * 0.3; e = q < 0.2 ? 2 : 1;
+        if (x > -2 && x < aw && y > -2 && y < ah) D([251, 241, 199], 0.25 + 0.75 * (1 - q), x, y, e, e);
+      }
+    } else if (th === 'code') {                                    /* falling columns of glyph dots */
+      for (n = 0; n * 3 < aw; n++) {
+        if (hash(n * 1.9 + sd[0][0] * 30) > 0.2 + d * 0.8) continue;
+        q = hash(n * 5.3 + 1); var hd = Math.floor((t * (3 + q * 6) + q * 40) % (ah / 2 + 10));
+        for (y = 0; y < 8; y++) { e = hd - y; if (e < 0 || e * 2 >= ah) continue; D(y === 0 ? [251, 241, 199] : y < 3 ? [184, 187, 38] : [152, 151, 26], y === 0 ? 1 : 1 - y / 9, n * 3 + (hash(n * 7 + e) < 0.5 ? 0 : 1), e * 2, hash(n * 3 + e * 13) < 0.6 ? 2 : 1, 1); }
+      }
+    } else if (th === 'lava') {                                    /* blobs that merge and split */
+      cnt = 3 + Math.round(d * 5); var lx = [], ly = [], lr = [];
+      for (n = 0; n < cnt; n++) { s = sd[n]; lx[n] = aw * (0.5 + 0.47 * Math.sin(t * (0.1 + s[0] * 0.2) + s[1] * 6.28 + wx)); ly[n] = ah * (0.5 + 0.42 * Math.sin(t * (0.3 + s[2] * 0.4) + s[0] * 6.28)); lr[n] = Math.pow(ah * (0.3 + s[1] * 0.22), 2); }
+      for (y = 0; y < ah; y += 2) {
+        var run = 0, cur = 0;
+        for (x = 0; x < aw + 2; x += 2) {
+          var lv = 0, f = 0;
+          if (x < aw) { for (n = 0; n < cnt; n++) f += lr[n] / ((x - lx[n]) * (x - lx[n]) + (y - ly[n]) * (y - ly[n]) + 1); lv = f > 1.8 ? 3 : f > 1.1 ? 2 : f > 0.9 ? 1 : 0; }
+          if (lv !== cur) { if (cur) D(cur === 1 ? [204, 36, 29] : cur === 2 ? [254, 128, 25] : [250, 189, 47], 0.9, run, y, x - run, 2); cur = lv; run = x; }
+        }
+      }
+    } else if (th === 'rain') {
+      for (n = 0; n < 6 + d * 50; n++) { q = 0.5 + hash(n + 3) * 0.5; y = ((hash(n * 1.7) + t * 1.3 * q) % 1) * (ah + 4) - 2; x = wrap(hash(n * 2.3 + 5) * aw + lean * y * 0.9); for (e = 0; e < 3; e++) D([131, 165, 152], 0.4 + q * 0.6, x - lean * e * 0.9, y - e); }
+    } else if (th === 'snow') {
+      for (n = 0; n < 6 + d * 50; n++) { q = 0.4 + hash(n + 3) * 0.6; y = ((hash(n * 1.7) + t * 0.22 * q) % 1) * (ah + 2) - 1; e = q > 0.85 ? 2 : 1; D([235, 219, 178], 0.4 + q * 0.6, wrap(hash(n * 2.3 + 5) * aw + Math.sin(t * 1.2 + n) * 1.5 + wx * 14 * q), y, e, e); }
+    } else if (th === 'leaves') {
+      c = S.kind === 'petals' ? [[211, 134, 155], [234, 182, 196], [251, 241, 199]] : [[254, 128, 25], [214, 93, 14], [250, 189, 47], [204, 36, 29]];
+      for (n = 0; n < 3 + d * 22; n++) { q = 0.5 + hash(n + 3) * 0.5; y = ((hash(n * 1.7) + t * 0.14 * q) % 1) * (ah + 2) - 1; e = Math.sin(t * 2.2 * q + n); D(c[n % c.length], 1, wrap(hash(n * 2.3 + 5) * aw + Math.sin(t * 0.9 + n) * 3 + wx * 10 * q), y, e > 0.35 ? 3 : e < -0.35 ? 1 : 2, e < -0.35 ? 2 : 1); }
+    } else {
+      for (n = 0; n < 4 + d * 40; n++) D([251, 241, 199], 0.45 + 0.55 * Math.sin(t * (1 + hash(n) * 2) + n), hash(n * 2.3 + 5) * aw, hash(n * 1.7) * (ah - 2));
+    }
+    if (kind === 'wind' && th !== 'rain' && th !== 'snow' && th !== 'leaves')            /* streaks of wind blowing across */
+      for (n = 9; n < 16; n++) { s = sd[n]; D([235, 219, 178], 0.6, wrap(s[0] * aw + wx * 26 * (0.5 + s[2])), 2 + s[1] * (ah - 6), lean ? 2 : 1, 1); }
+    TINT = keep;
+  }
+  function paintArt(ax, aw, ah, kind, o, v) {
+    if (kind === 'amount' || kind === 'speed' || kind === 'bright' || kind === 'wind') { themeArt(ax, aw, ah, kind, o, v); return; }
+    var t = o.t, sd = o.seed, n, k, x, y, s;
+    var night = kind === 'fog' || kind === 'fireflies' || kind === 'aurora' || kind === 'shoot';
+    var top = [59, 156, 161], deep = [22, 78, 96];
+    if (night) { top = [30, 42, 74]; deep = [12, 16, 30]; }
+    if (kind === 'hour') {
+      var h = v * 24, df = clamp((h - 5.25) / 1.5) * clamp((18.75 - h) / 1.5), dk = Math.max(0, 1 - Math.min(Math.abs(h - 6), Math.abs(h - 18)) / 1.5);
+      top = mix(mix([24, 32, 70], [110, 175, 195], df), [254, 128, 25], dk * 0.8); deep = mix(top, [10, 12, 24], 0.6);
+    }
+    if (kind === 'layer') { var p = hueRGB(curHue); top = [p[0] * 200 + 30, p[1] * 200 + 30, p[2] * 200 + 30]; deep = [p[0] * 70, p[1] * 70, p[2] * 70]; }
+    if (kind === 'hue' || kind === 'rspeed' || kind === 'rainbow') {
+      var flow = kind === 'hue' ? 0 : kind === 'rainbow' ? t * 50 : t * (15 + v * 260), spread = kind === 'hue' ? 360 / aw : 5;
+      for (x = 0; x < aw; x++) {
+        ax.fillStyle = hsl(x * spread - flow, 78, 56); ax.fillRect(x, 0, 1, ah);
+        ax.fillStyle = hsl(x * spread - flow, 80, 34); ax.fillRect(x, Math.round(ah * 0.62), 1, ah);
+      }
+    } else for (y = 0; y < ah; y++) { ax.fillStyle = rgb(mix(top, deep, Math.min(1, y / (ah * 0.75)))); ax.fillRect(0, y, aw, 1); }
+
+    if (kind === 'layer') for (x = 0; x < aw; x += 2) dot(ax, deep, 0.9, x, ah - 2 - ((x * 7) % 11 > 6 ? 1 : 0), 2, 3);
+
+    if (kind === 'layer' || kind === 'hue') {
+      for (n = 0; n < 4; n++) {
+        s = sd[n]; y = ah - ((t * (4 + s[2] * 7) + s[1] * ah) % (ah + 3)); x = s[0] * aw + Math.sin(t * 2 + n) * 1.2;
+        dot(ax, [222, 245, 238], 0.85, x, y, s[2] > 0.7 ? 2 : 1, s[2] > 0.7 ? 2 : 1);
+      }
+    } else if (kind === 'hour') {
+      var dark = 1 - clamp((v * 24 - 5.25) / 1.5) * clamp((18.75 - v * 24) / 1.5);
+      for (n = 0; n < 12; n++) { s = sd[n]; dot(ax, [251, 241, 199], dark * (0.45 + 0.55 * Math.sin(t * (1 + s[2] * 2) + n)), s[0] * aw, 1 + s[1] * (ah - 7)); }
+      for (x = 0; x < aw; x++) { var hy = Math.round(ah - 3 - Math.sin(x * 0.17 + 1) * 1.6 - Math.sin(x * 0.05) * 1.2); dot(ax, [16, 20, 22], 1, x, hy, 1, ah); }
+    } else if (kind === 'fog') {
+      for (n = 0; n < 6; n++) { s = sd[n]; dot(ax, [213, 196, 161], 0.5, (((s[0] * aw + t * (2 + s[2] * 3)) % (aw + 10)) - 8), 3 + s[1] * (ah - 7), 6 + Math.round(s[2] * 5), 2); }
+    } else if (kind === 'fireflies') {
+      for (n = 0; n < 7; n++) { s = sd[n]; var gl = Math.max(0, Math.sin(t * 2.2 + n * 1.7)); dot(ax, n % 3 ? [184, 187, 38] : [250, 189, 47], gl, s[0] * aw + Math.sin(t * 0.7 + n) * 2, 2 + s[1] * (ah - 5) + Math.cos(t * 0.6 + n) * 1.5); }
+    } else if (kind === 'aurora') {
+      for (x = 0; x < aw; x++) {
+        var w = Math.sin(x * 0.3 + t * 0.9) + Math.sin(x * 0.11 - t * 0.5), it = clamp(0.5 + w * 0.3), seg = Math.max(1, Math.round((ah - 4) * (0.2 + 0.2 * it)));
+        for (k = 0; k < 3; k++) dot(ax, AUR[k + 1], it * (0.25 + k * 0.25), x, 2 + k * seg, 1, seg);
+      }
+    } else if (kind === 'shoot') {
+      for (n = 0; n < 6; n++) { s = sd[n]; dot(ax, [251, 241, 199], 0.4 + 0.4 * Math.sin(t * 2 + n), s[0] * aw, 1 + s[1] * (ah - 3)); }
+      var ph = (t * 0.8) % 1.7;
+      if (ph < 1) for (k = 0; k < 7; k++) dot(ax, [251, 241, 199], (1 - k / 7) * Math.sin(Math.PI * ph), aw * (0.1 + ph * 0.8) - k, 2 + ph * (ah - 6) - k * 0.5);
+    }
+  }
+  function pill(m, w, h) { var r = h / 2; m.beginPath(); m.moveTo(r, 0.5); m.arcTo(w - 0.5, 0.5, w - 0.5, h - 0.5, r - 0.5); m.arcTo(w - 0.5, h - 0.5, 0.5, h - 0.5, r - 0.5); m.arcTo(0.5, h - 0.5, 0.5, 0.5, r - 0.5); m.arcTo(0.5, 0.5, w - 0.5, 0.5, r - 0.5); m.closePath(); }
+  function makeTank(box) {
+    var inp = box.querySelector('input'), kind = box.getAttribute('data-tank'), isSw = inp.type === 'checkbox';
+    var c = document.createElement('canvas'), m = c.getContext('2d'), art = document.createElement('canvas'), ax = art.getContext('2d');
+    box.appendChild(c);
+    var o = { pos: 0, vel: 0, t: Math.random() * 20, ts: Math.random() * 20, wx: 0, seed: [], cw: 0, ch: 0 };
+    for (var n = 0; n < 16; n++) o.seed.push([Math.random(), Math.random(), Math.random()]);
+    function target() { return isSw ? (inp.checked ? 1 : 0) : (inp.value - inp.min) / (inp.max - inp.min); }
+    o.pos = target();
+    o.step = function (dt) {
+      var cw = box.clientWidth, ch = box.clientHeight; if (!cw || !ch) return;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2), tg = target(), q;
+      if (cw !== o.cw || ch !== o.ch || dpr !== o.dpr) { o.cw = cw; o.ch = ch; o.dpr = dpr; c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr); art.width = Math.ceil(cw / 2); art.height = Math.ceil(ch / 2); }
+      if (dt <= 0) { o.pos = tg; o.vel = 0; }
+      else for (q = 0; q < 3; q++) { o.vel += ((tg - o.pos) * (isSw ? 190 : 420) - o.vel * (isSw ? 15 : 28)) * dt / 3; o.pos += o.vel * dt / 3; }
+      o.t += dt; o.ts += dt * (kind === 'speed' ? 0.08 + clamp(o.pos) * 2.6 : 1); o.wx += dt * (o.pos - 0.5) * 2;   /* ts: the scene's own clock (the speed slider drives it), wx: how far the wind has blown */
+      var pos = Math.max(-0.03, Math.min(1.03, o.pos));
+      paintArt(ax, art.width, art.height, kind, o, clamp(pos));
+
+      var rad = ch / 2, r = rad - 3, cy = rad, kx = rad + pos * (cw - 2 * rad);
+      m.setTransform(dpr, 0, 0, dpr, 0, 0); m.clearRect(0, 0, cw, ch); m.imageSmoothingEnabled = false;
+      m.save(); pill(m, cw, ch); m.clip();
+      m.drawImage(art, 0, 0, art.width, art.height, 0, 0, art.width * 2, art.height * 2);
+      if (isSw) { m.fillStyle = 'rgba(8,9,12,' + 0.66 * (1 - clamp(pos)) + ')'; m.fillRect(0, 0, cw, ch); }   /* the light follows the bubble */
+      else if (kind !== 'hue' && kind !== 'rspeed') { m.fillStyle = 'rgba(8,9,12,.58)'; m.fillRect(kx, 0, cw - kx, ch); }
+      var gh = m.createLinearGradient(0, 0, 0, ch);
+      gh.addColorStop(0, 'rgba(255,255,255,.28)'); gh.addColorStop(0.4, 'rgba(255,255,255,.04)'); gh.addColorStop(0.6, 'rgba(0,0,0,0)'); gh.addColorStop(1, 'rgba(0,0,0,.34)');
+      m.fillStyle = gh; m.fillRect(0, 0, cw, ch);
+      m.fillStyle = 'rgba(0,0,0,.36)'; m.beginPath(); m.ellipse(kx + 1, cy + 3, r, r, 0, 0, 6.3); m.fill();
+      m.restore();
+      pill(m, cw, ch); m.strokeStyle = 'rgba(235,219,178,.3)'; m.lineWidth = 1; m.stroke();
+
+      /* the bubble: a lens that magnifies the tank under it, squashed a little while it moves */
+      var sq = Math.min(0.2, Math.abs(o.vel) * (isSw ? 0.03 : 0.07)), rx = r * (1 + sq), ry = r * (1 - sq * 0.7), mag = 1.7, sw2 = rx / mag, sh2 = ry / mag;
+      m.save(); m.beginPath(); m.ellipse(kx, cy, rx, ry, 0, 0, 6.3); m.clip();
+      m.fillStyle = '#0d1418'; m.fillRect(kx - rx, cy - ry, 2 * rx, 2 * ry);
+      m.drawImage(art, (kx - sw2) / 2, (cy - sh2) / 2, sw2, sh2, kx - rx, cy - ry, 2 * rx, 2 * ry);
+      if (kind === 'hour') { var d2 = clamp((pos * 24 - 5.25) / 1.5) * clamp((18.75 - pos * 24) / 1.5); m.fillStyle = d2 > 0.5 ? 'rgba(250,189,47,' + 0.55 * d2 + ')' : 'rgba(213,196,161,' + 0.4 * (1 - d2) + ')'; m.fillRect(kx - rx, cy - ry, 2 * rx, 2 * ry); }
+      var lg = m.createRadialGradient(kx - rx * 0.35, cy - ry * 0.4, 1, kx, cy, rx * 1.05);
+      lg.addColorStop(0, 'rgba(255,255,255,.42)'); lg.addColorStop(0.45, 'rgba(255,255,255,.06)'); lg.addColorStop(0.85, 'rgba(0,0,0,.05)'); lg.addColorStop(1, 'rgba(0,0,0,.4)');
+      m.fillStyle = lg; m.fillRect(kx - rx, cy - ry, 2 * rx, 2 * ry);
+      m.restore();
+      m.beginPath(); m.ellipse(kx, cy, rx - 0.5, ry - 0.5, 0, 0, 6.3); m.strokeStyle = 'rgba(255,255,255,.78)'; m.lineWidth = 1.25; m.stroke();
+      m.fillStyle = 'rgba(255,255,255,.88)'; m.beginPath(); m.ellipse(kx - rx * 0.38, cy - ry * 0.45, rx * 0.22, ry * 0.11, -0.6, 0, 6.3); m.fill();
+    };
+    TANKS.push(o);
+  }
+  document.querySelectorAll('[data-tank]').forEach(makeTank);
+
+  /* the loop: the preview runs at the chosen smoothness, the controls at up to 60 a second */
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches, lastFx = 0, lastUi = 0, cards = [], NF = 14, TWD = 104, THT = 58;
+  function uiStep(dt) {
+    for (var n = 0; n < TANKS.length; n++) TANKS[n].step(dt);
+    for (n = 0; n < cards.length; n++) {
+      var c = cards[n];
+      if (c.on || c.hot) c.f = (c.f + dt * 9) % NF;
+      var fi = Math.floor(c.f);
+      if (fi !== c.shown) { c.shown = fi; c.x.clearRect(0, 0, TWD, THT); c.x.drawImage(c.m.strip, fi * TWD, 0, TWD, THT, 0, 0, TWD, THT); }
+    }
+  }
+  function redraw() { if (still) { draw(0, 0); uiStep(0); } }
+  function frame(t) {
+    if (!still) requestAnimationFrame(frame);
+    if (document.hidden && !still) return;
+    if (t - lastUi >= 15) { uiStep(still ? 0 : Math.min((t - lastUi) / 1000, 0.05)); lastUi = t; }
+    if (t - lastFx >= 1000 / (+S.fps || 30) - 2) { draw(still ? 0 : Math.min((t - lastFx) / 1000, 0.1), t / 1000); lastFx = t; }
+    if (S.clock === 'real' && t - clockT > 1000) { clockT = t; syncHour(); }
+  }
+
+  function hourText(h) {
+    h = ((h % 24) + 24) % 24;
+    var hh = Math.floor(h), mm = Math.floor((h - hh) * 60 + 0.001);
+    return ((hh + 11) % 12 + 1) + ':' + (mm < 10 ? '0' : '') + mm + (hh < 12 ? ' AM' : ' PM');
+  }
+  var hourEl = document.getElementById('hour'), hourOut = document.getElementById('o-hour'), cfg = document.getElementById('cfg');
+  function syncHour() {
+    var real = S.clock === 'real';
+    hourEl.disabled = real;
+    if (real) hourEl.value = Math.round(hourNow() * 4) / 4;
+    hourOut.textContent = hourText(real ? hourNow() : S.hour) + (real ? ' (now)' : '');
+  }
+  var EXTRAS = ['fog', 'fireflies', 'aurora', 'shoot'], LAYERS = [['scene', 'tintScene'], ['weather', 'tintWeather'], ['extras', 'tintExtras']];
+  function extrasNow() { return EXTRAS.filter(function (k) { return S[k]; }); }
+  function layersNow() { return LAYERS.filter(function (l) { return S[l[1]]; }).map(function (l) { return l[0]; }); }
+  function rsecs() { return Math.round(120 * Math.pow(5 / 120, S.rspeed / 100)); }          /* rainbow: seconds for one full loop of colours */
+  function mixNow() {
+    var mix = { weather: S.kind, extras: extrasNow(), scene: S.scene, sky: S.sky,
+                amount: S.amount, speed: S.speed, brightness: S.bright, wind: S.wind, clock: S.clock === 'real' ? 'real' : S.hour, fps: +S.fps };
+    if (layersNow().length) { mix.tintLayers = layersNow(); mix.tintHue = S.thue; mix.rainbow = !!S.rainbow; mix.rainbowSpeed = rsecs(); }   /* left out = today's colours */
+    return JSON.stringify(mix);
+  }
+  /* Live: while the switch is on, every change goes to the terminal a moment after it settles (at most ~8 a second) */
+  var liveT = 0, liveSent = null, liveReady = false;
+  function liveSend(again) {
+    liveT = 0;
+    if (!S.live || !liveReady) return;
+    var body = mixNow();
+    if (body === liveSent) return;
+    post('apply', body).then(function (r) {
+      liveSent = body;
+      say(r.open ? 'Live: ' + terms(r.open) + (r.open === 1 ? ' follows' : ' follow') + ' along.' : 'Live is on. Open a weather terminal to see it.');
+    }, function (e) { if (!again) liveT = setTimeout(function () { liveSend(true); }, 400); else oops(e); });
+  }
+  function liveKick() { if (S.live && liveReady && !liveT) liveT = setTimeout(liveSend, 120); }
+  function showMix() {
+    liveKick();
+    cfg.textContent = 'weather=' + S.kind + ' extras=' + (extrasNow().join('+') || 'none') + ' scene=' + S.scene + ' sky=' + S.sky +
+      ' amount=' + S.amount + ' speed=' + S.speed + ' brightness=' + S.bright + ' wind=' + S.wind;
+    var ex = extrasNow().join(), plain = !layersNow().length;
+    cards.forEach(function (c) {
+      var m = c.m;
+      c.on = plain && m[1] === S.kind && m[2].slice().sort().join() === extrasNow().sort().join() && m[3] === S.scene && m[4] === S.sky &&
+             m[5] == S.amount && m[6] == S.speed && m[7] == S.bright && m[8] == S.wind && !m[9];
+      c.bt.setAttribute('aria-pressed', c.on ? 'true' : 'false');
+    });
+  }
+  hourEl.addEventListener('input', function () { S.hour = +hourEl.value; syncHour(); showMix(); redraw(); });
+
+  var UNIT = { rain: ' drops', thunder: ' drops', snow: ' flakes', blizzard: ' flakes', leaves: ' leaves', petals: ' petals', off: '' };
+  var HUES = ['red', 'orange', 'yellow', 'lime', 'green', 'mint', 'cyan', 'sky blue', 'blue', 'violet', 'magenta', 'pink'];
+  var fmt = {
+    amount: function (v) { return S.kind === 'fire' ? 'height ' + Math.round(v / 6) + '%' : S.kind === 'leaves' || S.kind === 'petals' ? Math.round(v / 4) + UNIT[S.kind] : v + UNIT[S.kind]; },
+    speed: function (v) { return v + '%'; }, bright: function (v) { return v + '%'; },
+    wind: function (v) { return v == 0 ? 'none' : (v > 0 ? 'right ' : 'left ') + Math.abs(v); },
+    thue: function (v) { return HUES[Math.round(v / 30) % 12]; },
+    rspeed: function () { return (S.rainbow ? '' : 'off · ') + 'one loop in ' + rsecs() + ' s'; }
+  };
+  var hueOut = document.getElementById('o-thue');
+  var sliders = ['amount', 'speed', 'bright', 'wind', 'thue', 'rspeed'].map(function (id) {
+    var el = document.getElementById(id), out = document.getElementById('o-' + id);
+    function sync() { S[id] = +el.value; out.textContent = fmt[id](el.value); if (id === 'thue') hueOut.style.color = hsl(S.thue, 85, 68); showMix(); redraw(); }
+    el.addEventListener('input', sync); sync(); return sync;
+  });
+  document.querySelectorAll('input[type=checkbox]').forEach(function (el) {
+    function sync(e) {
+      S[el.value] = el.checked;
+      if (el.value === 'rainbow') {
+        if (el.checked && e && e.isTrusted && !layersNow().length) LAYERS.forEach(function (l) { setCheck(l[1], true); });   /* rainbow with nothing to colour would do nothing */
+        sliders[5]();
+      }
+      showMix(); redraw();
+    }
+    el.addEventListener('change', sync); sync();
+  });
+  new ResizeObserver(size).observe(stage);
+  size();
+  document.querySelectorAll('input[type=radio]').forEach(function (el) {
+    function sync() {
+      if (!el.checked) return;
+      S[el.name] = el.value;
+      if (el.name === 'kind') { sliders[0](); if (el.value === 'fire') fireInit(); }
+      if (el.name === 'clock') { if (el.value === 'hand') S.hour = +hourEl.value; syncHour(); }
+      showMix(); redraw();
+    }
+    el.addEventListener('change', sync); sync();
+  });
+
+  /* saved mixes: [name, weather, extras, scene, sky, amount, speed, brightness, wind, colour or nothing] */
+  function tintOf(p) { return p.tintLayers && p.tintLayers.length ? { tintLayers: p.tintLayers, tintHue: p.tintHue, rainbow: !!p.rainbow, rainbowSpeed: p.rainbowSpeed } : null; }
+  var PRESETS = [];
+  ((TW && TW.presets && TW.presets.presets) || []).forEach(function (p) {
+    PRESETS.push([p.name, p.weather, p.extras || [], p.scene, p.sky, p.amount, p.speed, p.brightness, p.wind, tintOf(p)]);
+  });
+  function fire(el, type) { el.dispatchEvent(new Event(type, { bubbles: true })); }
+  function pick(name, value) { var el = document.querySelector('input[name=' + name + '][value="' + value + '"]'); if (el) { el.checked = true; fire(el, 'change'); } }
+  function setCheck(value, on) { var el = document.querySelector('input[type=checkbox][value=' + value + ']'); if (el && el.checked !== on) { el.checked = on; fire(el, 'change'); } }
+  function setRange(id, v) { var el = document.getElementById(id); el.value = v; fire(el, 'input'); }
+  function applyMix(m) {
+    pick('clock', 'real'); pick('sky', m[4]); pick('scene', m[3]); pick('kind', m[1]);
+    EXTRAS.forEach(function (k) { setCheck(k, m[2].indexOf(k) >= 0); });
+    ['amount', 'speed', 'bright', 'wind'].forEach(function (id, n) { setRange(id, m[5 + n]); });
+    var c = m[9] || {}, on = c.tintLayers || [];                     /* a mix with no colour fields switches all recolouring off */
+    LAYERS.forEach(function (l) { setCheck(l[1], on.indexOf(l[0]) >= 0); });
+    setCheck('rainbow', !!c.rainbow);
+    if (typeof c.tintHue === 'number') setRange('thue', c.tintHue);
+    if (c.rainbowSpeed > 0) setRange('rspeed', Math.max(0, Math.min(100, Math.round(100 * Math.log(c.rainbowSpeed / 120) / Math.log(5 / 120)))));
+  }
+
+  /* preset cards: each mix is drawn small for a second or so, and the card plays those frames while it is picked or pointed at */
+  (function () {
+    var keep = {}, k, kT = T, mainCx = cx, tmp = document.createElement('canvas');
+    for (k in S) keep[k] = S[k];
+    tmp.width = TWD; tmp.height = THT;
+    S.clock = 'real'; S.tintScene = S.tintWeather = S.tintExtras = S.rainbow = false;
+    PRESETS.forEach(function (m) {
+      S.kind = m[1]; EXTRAS.forEach(function (e) { S[e] = m[2].indexOf(e) >= 0; }); S.scene = m[3]; S.sky = m[4];
+      S.amount = Math.max(20, m[5] * 0.13); S.speed = m[6]; S.bright = Math.min(100, Math.max(40, m[7] * 1.7)); S.wind = m[8];
+      W = TWD; H = THT; g = 1; Wa = W; Ha = H; sk.width = W; sk.height = H; cx = tmp.getContext('2d');
+      fireInit(); cityInit(); wfInit(); crInit();
+      var strip = document.createElement('canvas'), sc = strip.getContext('2d'), f;
+      strip.width = TWD * NF; strip.height = THT;
+      for (f = 0; f < 30; f++) draw(0.05, f * 0.05);
+      for (f = 0; f < NF; f++) { draw(0.055, 1.5 + f * 0.11); draw(0.055, 1.555 + f * 0.11); sc.drawImage(tmp, f * TWD, 0); }
+      m.strip = strip;
+    });
+    for (k in keep) S[k] = keep[k];
+    T = kT; cx = mainCx; size();
+  })();
+  var preBox = document.getElementById('presets');
+  PRESETS.forEach(function (m) {
+    var bt = document.createElement('button'), cvs = document.createElement('canvas'), nm = document.createElement('span');
+    bt.type = 'button'; bt.className = 'card'; nm.textContent = m[0]; cvs.width = TWD; cvs.height = THT;
+    bt.appendChild(cvs); bt.appendChild(nm);
+    var c = { m: m, bt: bt, x: cvs.getContext('2d'), f: 0, shown: -1, on: false, hot: false };
+    bt.addEventListener('click', function () { applyMix(m); });
+    bt.addEventListener('pointerenter', function () { c.hot = true; });
+    bt.addEventListener('pointerleave', function () { c.hot = false; });
+    bt.addEventListener('focus', function () { c.hot = true; });
+    bt.addEventListener('blur', function () { c.hot = false; });
+    cards.push(c); preBox.appendChild(bt);
+  });
+
+  /* talk to the helper on this PC */
+  var statusEl = document.getElementById('status'), applyBtn = document.getElementById('apply'), statT = 0;
+  function say(t, bad) { statusEl.textContent = t; statusEl.className = bad ? 'bad' : ''; clearTimeout(statT); if (!bad) statT = setTimeout(function () { statusEl.textContent = ''; }, 6000); }
+  var host = window.chrome && window.chrome.webview, waits = {}, seq = 0;
+  if (host) host.addEventListener('message', function (e) {
+    var m = e.data, w = m && waits[m.id]; if (!w) return;
+    delete waits[m.id];
+    if (m.ok) w[0](m); else w[1](new Error(m.error || ''));
+  });
+  function post(cmd, body) {
+    if (!host) return Promise.reject(new Error(''));
+    return new Promise(function (ok, bad) { var id = ++seq; waits[id] = [ok, bad]; host.postMessage({ id: id, cmd: cmd, body: body === undefined ? null : body }); });
+  }
+  var GONE = 'That did not reach the terminal. Close this window and open Terminal Weather again.';
+  function oops(e) { say((e && e.message) || GONE, true); }
+  function terms(n) { return n === 1 ? 'your weather terminal' : 'your ' + n + ' weather terminals'; }
+  applyBtn.addEventListener('click', function () {
+    var body = mixNow();
+    post('apply', body).then(function (r) {
+      liveSent = body;
+      say(r.open ? 'Applied to ' + terms(r.open) + '.' : 'Saved. Open a weather terminal to see it.');
+    }, oops);
+  });
+
+  /* Terminals: one switch per Windows Terminal profile */
+  var plist = document.getElementById('plist'), PROFILES = [], termsEl = document.getElementById('terms');
+  function firstOn() { for (var i = 0; i < PROFILES.length; i++) if (PROFILES[i].on) return PROFILES[i]; return null; }
+  function openTerm(p) { post('open', p ? p.guid : null).then(function () { say('Opening ' + p.name + '.'); }, oops); }
+  function showProfiles(list, bg) {
+    PROFILES = list || [];
+    if (bg) document.documentElement.style.setProperty('--term', bg);
+    TANKS = TANKS.filter(function (t) { return !t.prof; });
+    plist.textContent = '';
+    PROFILES.forEach(function (p) {
+      var row = document.createElement('div'), lab = document.createElement('label'), tank = document.createElement('span'), inp = document.createElement('input'), nm = document.createElement('span');
+      row.className = 'prow' + (p.can ? '' : ' off'); lab.className = 'sw'; tank.className = 'tank mini'; tank.setAttribute('data-tank', 'live'); nm.className = 'nm';
+      inp.type = 'checkbox'; inp.checked = !!p.on; inp.disabled = !p.can;
+      nm.textContent = p.name;
+      if (p.from) { var sm = document.createElement('small'); sm.textContent = p.from; nm.appendChild(sm); }
+      if (!p.can) row.title = p.why;
+      tank.appendChild(inp); lab.appendChild(tank); lab.appendChild(nm); row.appendChild(lab);
+      if (p.on) {
+        var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn'; ob.textContent = 'Open';
+        ob.addEventListener('click', function () { openTerm(p); }); row.appendChild(ob);
+      }
+      inp.addEventListener('change', function () {
+        inp.disabled = true;
+        post('switch', { tag: p.tag, guid: p.guid, on: inp.checked }).then(function (r) {
+          say(inp.checked ? p.name + ' has the weather now. Open a new tab or window to see it.' : p.name + ' is back to normal.');
+          showProfiles(r.profiles, r.bg);
+        }, function (e) { inp.checked = !inp.checked; inp.disabled = false; oops(e); });
+      });
+      plist.appendChild(row);
+      var before = TANKS.length; makeTank(tank); if (TANKS.length > before) TANKS[TANKS.length - 1].prof = true;
+    });
+    var on = firstOn();
+    document.getElementById('tabname').textContent = on ? on.name : 'Terminal';
+    document.getElementById('p-none').hidden = PROFILES.length > 0;
+    document.getElementById('n-none').hidden = !TW || !TW.terminal || !!on;
+  }
+  if (TW) {
+    showProfiles(TW.profiles, null);
+    document.getElementById('n-noterm').hidden = !!TW.terminal;
+    document.getElementById('n-win10').hidden = TW.win11 !== false;
+    document.getElementById('shortcut').checked = !!TW.shortcut;
+  } else termsEl.hidden = true;                       /* plain preview in a browser: nothing to switch */
+  document.getElementById('goterm').addEventListener('click', function () { termsEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  document.getElementById('shortcut').addEventListener('change', function () {
+    var el = this;
+    post('shortcut', el.checked).then(function (r) { el.checked = !!r.shortcut; say(r.shortcut ? 'Terminal Weather is in the Start menu.' : 'Removed from the Start menu.'); }, function (e) { el.checked = !el.checked; oops(e); });
+  });
+  document.getElementById('open').addEventListener('click', function () {
+    var on = firstOn();
+    if (on) openTerm(on); else { say('Switch a terminal profile on first.', true); termsEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  });
+
+  /* start on the look that is live right now */
+  (function (c) {
+    if (!c) return;
+    applyMix(['', c.weather, c.extras || [], c.scene, c.sky, c.amount, c.speed, c.brightness, c.wind, tintOf(c)]);
+    pick('fps', c.fps || 30);
+    if (typeof c.clock === 'number') { hourEl.value = c.clock; pick('clock', 'hand'); }
+  })(TW && TW.current);
+
+  /* dock the preview once less of the big one is left on screen than the docked one would show */
+  (function () {
+    var win = document.getElementById('win'), slot = document.getElementById('slot'), docked = false, queued = false, wide = window.matchMedia('(min-width: 1180px)');
+    function check() {
+      queued = false;
+      var dockH = Math.max(190, Math.min(380, window.innerHeight * 0.36));      /* same sum as --dockh */
+      var want = !wide.matches && slot.getBoundingClientRect().bottom < dockH + 50;
+      if (want === docked) return;
+      docked = want;
+      slot.style.height = docked ? slot.offsetHeight + 'px' : '';     /* keep the page from jumping */
+      win.classList.toggle('dock', docked);
+    }
+    function ask() { if (!queued) { queued = true; requestAnimationFrame(check); } }
+    window.addEventListener('scroll', ask, { passive: true }); window.addEventListener('resize', ask);
+    if (/[?&]dock=(\d+)/.test(location.search)) { window.scrollTo(0, +RegExp.$1); }   /* test hook: open scrolled */
+    check();
+  })();
+
+  syncHour(); showMix(); liveReady = true; requestAnimationFrame(frame);
+})();
+</script>

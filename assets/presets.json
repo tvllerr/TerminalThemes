@@ -1,0 +1,15 @@
+{
+  "note": "User's saved mixes, picked 2026-11-09 from the preview page. Source of truth for the real Windows Terminal version. style=pixel and clock=real for all.",
+  "presets": [
+    { "name": "Aurora Night",      "weather": "off",      "extras": ["aurora"],       "scene": "none",      "sky": "clear",  "amount": 220, "speed": 100, "brightness": 35, "wind": 15 },
+    { "name": "Storm at Sea",      "weather": "thunder",  "extras": [],               "scene": "ocean",     "sky": "cloudy", "amount": 220, "speed": 100, "brightness": 35, "wind": 15 },
+    { "name": "Blizzard Campfire", "weather": "blizzard", "extras": [],               "scene": "campfire",  "sky": "off",    "amount": 170, "speed": 75,  "brightness": 35, "wind": 15 },
+    { "name": "Rainy City",        "weather": "rain",     "extras": [],               "scene": "city",      "sky": "cloudy", "amount": 170, "speed": 75,  "brightness": 35, "wind": 15 },
+    { "name": "Autumn Falls",      "weather": "leaves",   "extras": [],               "scene": "waterfall", "sky": "off",    "amount": 280, "speed": 75,  "brightness": 35, "wind": -30 },
+    { "name": "Snowy Aquarium",    "weather": "snow",     "extras": [],               "scene": "aquarium",  "sky": "off",    "amount": 40,  "speed": 75,  "brightness": 35, "wind": -30 },
+    { "name": "Lantern Festival",  "weather": "off",      "extras": ["fog", "shoot"], "scene": "lanterns",  "sky": "off",    "amount": 240, "speed": 75,  "brightness": 35, "wind": 20 },
+    { "name": "Warp Drive",        "weather": "off",      "extras": ["shoot"],        "scene": "starfield", "sky": "off",    "amount": 300, "speed": 75,  "brightness": 35, "wind": 20 },
+    { "name": "Code Rain",         "weather": "off",      "extras": [],               "scene": "code",      "sky": "off",    "amount": 300, "speed": 75,  "brightness": 5,  "wind": 20 },
+    { "name": "Lava Lamp",         "weather": "off",      "extras": [],               "scene": "lava",      "sky": "off",    "amount": 300, "speed": 40,  "brightness": 25, "wind": 10 }
+  ]
+}

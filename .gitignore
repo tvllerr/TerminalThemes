@@ -1,0 +1,11 @@
+# build output and downloaded SDK files
+/app/
+/lib/
+/dist/
+/tests/*.exe
+/tests/scratch/
+/tests/real-settings.json
+# personal scratch, old backups, local state
+/dev/
+/old/
+/current.json
