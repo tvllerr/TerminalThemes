@@ -415,6 +415,53 @@ static class ProfilesTests
         Directory.Delete(old, true); Directory.Delete(neu, true); Directory.Delete(elsewhere, true);
     }
 
+    /* the picture behind a window: when it is refitted to the window's size, and how its colours are fitted behind a faded File Explorer window */
+    static void PictureTests()
+    {
+        var g = new FitGate();
+        Check("fit: the first look at a window fits the picture", g.Due(900, 600, 96, false));
+        Check("fit: nothing to do while the size stays", !g.Due(900, 600, 96, false));
+        Check("fit: a plain resize fits at once", g.Due(1200, 760, 96, false) && !g.Due(1200, 760, 96, false));
+        bool during = g.Due(1300, 800, 96, true) || g.Due(1500, 900, 96, true) || g.Due(1760, 1040, 96, true);
+        Check("fit: not while the border is being dragged", !during);
+        Check("fit: once the drag ends the picture is fitted to the new size", g.Due(1760, 1040, 96, false));
+        Check("fit: and only once", !g.Due(1760, 1040, 96, false));
+        Check("fit: a move without a size change fits nothing", !g.Due(1760, 1040, 96, true) && !g.Due(1760, 1040, 96, false));
+        Check("fit: another screen scaling fits again", g.Due(1760, 1040, 120, false));
+
+        /* Synth Sunset behind a File Explorer window that stays 85% solid: the sun is far brighter than the fade leaves room for */
+        string look = "{\"weather\":\"off\",\"extras\":[],\"scene\":\"synth\",\"sky\":\"off\",\"amount\":100,\"speed\":100,\"brightness\":75,\"wind\":10,\"clock\":\"real\",\"fps\":30}";
+        Func<bool, double, Fx> draw = delegate(bool soft, double boost)
+        {
+            var fx = new Fx(); fx.S = Config.Parse(look); fx.BgR = fx.BgG = fx.BgB = 25; fx.Boost = boost; fx.Soft = soft; fx.Resize(300, 170);
+            for (int i = 0; i < 90; i++) fx.Draw(1 / 30.0, i / 30.0);
+            return fx;
+        };
+        Func<Fx, int[]> count = delegate(Fx fx)
+        {
+            int drawn = 0, grey = 0, bad = 0, coloured = 0;                       /* grey: every colour at its top, so the shape lost its colour */
+            foreach (int o in fx.Out)
+            {
+                int al = o >> 24 & 255, r = o >> 16 & 255, gr = o >> 8 & 255, b = o & 255;
+                if (al == 0) continue; drawn++;
+                if (r > al || gr > al || b > al) bad++;
+                if (al > 40 && r == al && gr == al && b == al) grey++;
+                if (Math.Max(r, Math.Max(gr, b)) - Math.Min(r, Math.Min(gr, b)) > 60) coloured++;
+            }
+            return new[] { drawn, grey, bad, coloured };
+        };
+        int[] hard = count(draw(false, 6.67)), soft2 = count(draw(true, 6.67));
+        Check("explorer colours: without the fitting the bright shapes turn grey (the fault)", hard[1] > hard[0] / 20, hard[1] + " of " + hard[0]);
+        Check("explorer colours: with it no shape loses its colour", soft2[1] * 50 < hard[1], soft2[1] + " grey, was " + hard[1]);
+        Check("explorer colours: more of the picture is in colour", soft2[3] > hard[3], soft2[3] + " against " + hard[3]);
+        Check("explorer colours: every pixel is a valid see-through colour", soft2[2] == 0 && hard[2] == 0 && soft2[0] == hard[0], soft2[2] + " bad, drawn " + soft2[0] + " / " + hard[0]);
+        int[] plain = count(draw(false, 1)), plainSoft = count(draw(true, 1));
+        Check("explorer colours: nothing to fit when the window is not faded", plain[1] == plainSoft[1] && plain[3] == plainSoft[3] && plain[0] == plainSoft[0]);
+        var light = new Fx(); light.S = Config.Parse(look); light.BgR = light.BgG = light.BgB = 243; light.Boost = 4.55; light.Soft = true; light.Resize(300, 170);
+        for (int i = 0; i < 30; i++) light.Draw(1 / 30.0, i / 30.0);
+        Check("explorer colours: light mode draws valid colours too", count(light)[2] == 0 && count(light)[0] > 0);
+    }
+
     static int Main()
     {
         string root = Environment.GetEnvironmentVariable("TERMINALTHEMES_TEST_ROOT");
@@ -494,6 +541,7 @@ static class ProfilesTests
         TabTests(root);
         RenameTests(file, launcher, root);
         ExplorerTests();
+        PictureTests();
 
         /* a copy of this PC's real settings, when the caller put one next to the test */
         string real = Path.Combine(Paths.App, "real-settings.json");

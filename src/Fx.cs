@@ -24,6 +24,7 @@ public sealed class Fx
     public int[] Out = new int[1];                 // BGRA premultiplied, what the backdrop window shows
     public double BgR = 69, BgG = 51, BgB = 31;    // the terminal's own background colour
     public double Boost = 3.33;                    // makes up for the terminal covering the backdrop (1 / see-through share)
+    public bool Soft;                              // behind a faded File Explorer window: fit the colours into the room the fade leaves (OutSoft) instead of cutting each one off
 
     float[] buf = new float[4];                    // the picture as it should look in the terminal, RGB + how much the effects cover
     float[] sk = new float[4];                     // sky layer (sun, moon, clouds), RGBA
@@ -2068,12 +2069,71 @@ public sealed class Fx
            Where an effect drew, the terminal covers it with its own background, so the colour is pushed further
            from that background to make up for it. Stored premultiplied: colour x cover. */
         float k = (float)Boost;
+        if (Soft) { OutSoft(r0, g0, b0, k); return; }
         for (int i = 0, o = 0; o < Out.Length; i += 4, o++)
         {
             float cov = buf[i + 3];
             if (cov <= 0.002f) { Out[o] = 0; continue; }
             float top = 255 * cov;
             float r = r0 * cov + (buf[i] - r0) * k, g = g0 * cov + (buf[i + 1] - g0) * k, b = b0 * cov + (buf[i + 2] - b0) * k;
+            int ri = r < 0 ? 0 : r > top ? (int)top : (int)r, gi = g < 0 ? 0 : g > top ? (int)top : (int)g, bi = b < 0 ? 0 : b > top ? (int)top : (int)b;
+            Out[o] = (int)top << 24 | ri << 16 | gi << 8 | bi;
+        }
+    }
+
+    /* ---------- the same last step, behind a File Explorer window ----------
+       Explorer is faded as a whole and stays 78-85% solid, so far less of the backdrop gets through than through a terminal, and most colours would
+       need more push than there is room for. Cutting red, green and blue off one by one (as above) then turns a bright shape grey and flat.
+       Here the three are scaled together, so a shape keeps its colour, and the push is eased off along a curve, so it keeps its shading.
+       A colour can only be pushed as far as its cover goes, so a faint shape with a strong colour also covers more of what is behind it. */
+
+    const int RollN = 2048;
+    float[] roll; double rollK = -1;
+
+    /* roll[i] = the share of its distance from the background a colour keeps, when it asks for i / (RollN - 1) x k "rooms"
+       (one room = the furthest from the background the faded window can show). Up to half a room nothing changes; from there the distances are squeezed
+       along a log curve that starts at the same slope and puts the brightest colour there can be (k rooms) exactly on the edge of the room. */
+    void MakeRoll(double k)
+    {
+        rollK = k; roll = new float[RollN];
+        const double a = 0.5; double c = 0;
+        if (k > 1.001)
+        {
+            double want = (k - a) / (1 - a), lo = 1e-6, hi = 1e6;                      /* c / ln(1 + c) = want: the slope of the curve where it takes over */
+            for (int i = 0; i < 80; i++) { c = Math.Sqrt(lo * hi); if (c / Math.Log(1 + c) < want) lo = c; else hi = c; }
+        }
+        for (int i = 0; i < RollN; i++)
+        {
+            double x = i * k / (RollN - 1);
+            if (x <= a || c <= 0) { roll[i] = 1; continue; }
+            double t = Math.Min(1, (x - a) / (k - a));
+            roll[i] = (float)((a + (1 - a) * Math.Log(1 + c * t) / Math.Log(1 + c)) / x);
+        }
+    }
+
+    void OutSoft(float r0, float g0, float b0, float k)
+    {
+        if (roll == null || rollK != Boost) MakeRoll(Boost);
+        float hi = Math.Max(r0, Math.Max(g0, b0)), lo = Math.Min(r0, Math.Min(g0, b0));
+        bool up = 255 - hi >= lo;                                                      /* a dark window: shapes stand out by being lighter. A light one: by being darker */
+        float lim = Math.Max(0.01f, (up ? 255 - hi : lo) / k);                         /* one room, as a distance in the picture */
+        float ix = (RollN - 1) / (lim * k);
+        for (int i = 0, o = 0; o < Out.Length; i += 4, o++)
+        {
+            float cov = buf[i + 3];
+            if (cov <= 0.002f) { Out[o] = 0; continue; }
+            if (cov > 1) cov = 1;
+            float dr = buf[i] - r0, dg = buf[i + 1] - g0, db = buf[i + 2] - b0;
+            float far = up ? Math.Max(dr, Math.Max(dg, db)) : -Math.Min(dr, Math.Min(dg, db));
+            if (far > 0)
+            {
+                int t = (int)(far * ix + 0.5f); float f = roll[t < RollN ? t : RollN - 1];
+                dr *= f; dg *= f; db *= f;
+                float need = far * f / lim;                                            /* the cover this colour needs to fit */
+                if (need > cov) cov = need < 1 ? need : 1;
+            }
+            float top = 255 * cov;
+            float r = r0 * cov + dr * k, g = g0 * cov + dg * k, b = b0 * cov + db * k;
             int ri = r < 0 ? 0 : r > top ? (int)top : (int)r, gi = g < 0 ? 0 : g > top ? (int)top : (int)g, bi = b < 0 ? 0 : b > top ? (int)top : (int)b;
             Out[o] = (int)top << 24 | ri << 16 | gi << 8 | bi;
         }

@@ -196,6 +196,19 @@ static class Config
     }
 }
 
+/* When the picture has to be fitted to its window again: the first time, and whenever the window's size or screen scaling is not the one the picture
+   was last fitted to. Never while the border is being dragged (a fit makes a new picture, and every scene would start over many times a second);
+   the size is noted only when a fit really happens, so the first look after the drag has ended sees the difference and fits. */
+sealed class FitGate
+{
+    int w, h; uint dpi; bool any;
+    public bool Due(int width, int height, uint scaling, bool dragging)
+    {
+        if (dragging || (any && width == w && height == h && scaling == dpi)) return false;
+        any = true; w = width; h = height; dpi = scaling; return true;
+    }
+}
+
 sealed class Backdrop
 {
     readonly IntPtr wt; readonly string markerDir, settingsPath, profile;
@@ -205,7 +218,7 @@ sealed class Backdrop
     readonly Fx fx = new Fx();
     WriteableBitmap bmp;
     N.WinEventProc hookProc;                         /* kept alive for the hooks */
-    uint lastDpi; N.RECT last; bool shown, moving, covered, quitting;
+    readonly FitGate gate = new FitGate(); N.RECT last; bool shown, moving, covered, quitting;
     int px = 3, pending; volatile int fps = 30; volatile bool running;
     readonly Stopwatch clock = Stopwatch.StartNew(); double lastT;
     FileSystemWatcher watch;
@@ -264,7 +277,7 @@ sealed class Backdrop
             canvas.Background = Xp.Cur.hide ? new SolidColorBrush(Color.FromRgb((byte)r, (byte)g, (byte)b)) : null;
         }
         else Wt.Look(settingsPath, profile, out op, out r, out g, out b);
-        fx.BgR = r; fx.BgG = g; fx.BgB = b; fx.Boost = Math.Min(8, 1 / Math.Max(0.125, 1 - op));
+        fx.BgR = r; fx.BgG = g; fx.BgB = b; fx.Boost = Math.Min(8, 1 / Math.Max(0.125, 1 - op)); fx.Soft = xpl;
         UpdateRunning();
         if (bmp != null) Frame();
     }
@@ -300,8 +313,8 @@ sealed class Backdrop
             last = r;
         }
         if (!shown) { shown = true; UpdateRunning(); }
-        uint dpi = N.GetDpiForWindow(wt);
-        if ((sized || bmp == null || dpi != lastDpi) && !moving) { lastDpi = dpi; Fit(r.R - r.L, r.B - r.T); }
+        if (gate.Due(r.R - r.L, r.B - r.T, N.GetDpiForWindow(wt), moving)) Fit(r.R - r.L, r.B - r.T);
+        else if (sized && moving) Pull(r.R - r.L, r.B - r.T);
     }
 
     bool RightBehind()
@@ -316,13 +329,24 @@ sealed class Backdrop
         return false;
     }
 
+    /* how many real pixels one WPF unit is, and the height of the terminal's tab row on the monitor the window is on */
+    double Wpf() { var src = PresentationSource.FromVisual(win); return src != null && src.CompositionTarget != null ? src.CompositionTarget.TransformToDevice.M11 : 1; }
+    int TabPx(double scale) { return xpl ? 0 : (int)Math.Round((N.IsZoomed(wt) ? TabRowMax : TabRow) * scale); }
+
+    /* While the border is dragged: the picture there is, pulled over the window's new size, so no bare strip follows the edge. Fit draws a proper one when the drag ends. */
+    void Pull(int wPx, int hPx)
+    {
+        if (bmp == null) return;
+        double wpf = Wpf(); int tab = TabPx(Math.Max(1, N.GetDpiForWindow(wt) / 96.0));
+        img.Width = wPx / wpf; img.Height = Math.Max(px * 8, hPx - tab) / wpf;
+    }
+
     void Fit(int wPx, int hPx)
     {
-        double wpf = 1; var src = PresentationSource.FromVisual(win);
-        if (src != null && src.CompositionTarget != null) wpf = src.CompositionTarget.TransformToDevice.M11;
+        double wpf = Wpf();
         double scale = Math.Max(1, N.GetDpiForWindow(wt) / 96.0);                               /* scaling of the monitor the terminal is on */
         px = Math.Max(1, (int)Math.Round(3 * scale));
-        int tab = xpl ? 0 : (int)Math.Round((N.IsZoomed(wt) ? TabRowMax : TabRow) * scale);             /* start the picture under the tab row, not behind it */
+        int tab = TabPx(scale);                                                                 /* start the picture under the tab row, not behind it */
         hPx = Math.Max(px * 8, hPx - tab); Canvas.SetTop(img, tab / wpf);
         int w = (wPx + px - 1) / px, h = (hPx + px - 1) / px;
         img.Width = w * px / wpf; img.Height = h * px / wpf;
