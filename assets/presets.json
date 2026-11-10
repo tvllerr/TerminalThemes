@@ -10,6 +10,16 @@
     { "name": "Lantern Festival",  "weather": "off",      "extras": ["fog", "shoot"], "scene": "lanterns",  "sky": "off",    "amount": 240, "speed": 75,  "brightness": 35, "wind": 20 },
     { "name": "Warp Drive",        "weather": "off",      "extras": ["shoot"],        "scene": "starfield", "sky": "off",    "amount": 300, "speed": 75,  "brightness": 35, "wind": 20 },
     { "name": "Code Rain",         "weather": "off",      "extras": [],               "scene": "code",      "sky": "off",    "amount": 300, "speed": 75,  "brightness": 5,  "wind": 20 },
-    { "name": "Lava Lamp",         "weather": "off",      "extras": [],               "scene": "lava",      "sky": "off",    "amount": 300, "speed": 40,  "brightness": 25, "wind": 10 }
+    { "name": "Lava Lamp",         "weather": "off",      "extras": [],               "scene": "lava",      "sky": "off",    "amount": 300, "speed": 40,  "brightness": 25, "wind": 10 },
+    { "name": "Lighthouse Storm", "weather": "thunder", "extras": [],          "scene": "lighthouse", "sky": "cloudy", "amount": 200, "speed": 90, "brightness": 40, "wind": 25 },
+    { "name": "Gull Harbour",     "weather": "off",     "extras": ["birds"],   "scene": "lighthouse", "sky": "clear",  "amount": 220, "speed": 70, "brightness": 40, "wind": 15 },
+    { "name": "Moonrise Peaks",   "weather": "snow",    "extras": [],          "scene": "peaks",      "sky": "off",    "amount": 90,  "speed": 60, "brightness": 35, "wind": -10 },
+    { "name": "Jellyfish Deep",   "weather": "off",     "extras": [],          "scene": "jelly",      "sky": "off",    "amount": 220, "speed": 70, "brightness": 40, "wind": 5 },
+    { "name": "Rainbow Jellies",  "weather": "off",     "extras": [],          "scene": "jelly",      "sky": "off",    "amount": 220, "speed": 60, "brightness": 40, "wind": 0,
+      "tintLayers": ["scene"], "tintHue": 300, "rainbow": true, "rainbowSpeed": 20 },
+    { "name": "Volcano Night",    "weather": "off",     "extras": ["shoot"],   "scene": "volcano",    "sky": "clear",  "amount": 220, "speed": 80, "brightness": 40, "wind": 20 },
+    { "name": "Neon Rain",        "weather": "rain",    "extras": [],          "scene": "neon",       "sky": "off",    "amount": 260, "speed": 90, "brightness": 40, "wind": 10 },
+    { "name": "Violet Neon Snow", "weather": "snow",    "extras": ["fog"],     "scene": "neon",       "sky": "off",    "amount": 140, "speed": 60, "brightness": 35, "wind": -10,
+      "tintLayers": ["scene"], "tintHue": 280, "rainbow": false, "rainbowSpeed": 30 }
   ]
 }

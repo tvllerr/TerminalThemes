@@ -117,7 +117,7 @@ static class Config
             var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(text);
             s.weather = (Get(d, "weather") as string) ?? "off"; s.scene = (Get(d, "scene") as string) ?? "none"; s.sky = (Get(d, "sky") as string) ?? "off";
             var ex = Get(d, "extras") as System.Collections.IEnumerable;
-            if (ex != null) foreach (object o in ex) { string e = o as string; if (e == "fog") s.fog = true; else if (e == "fireflies") s.fireflies = true; else if (e == "aurora") s.aurora = true; else if (e == "shoot") s.shoot = true; }
+            if (ex != null) foreach (object o in ex) { string e = o as string; if (e == "fog") s.fog = true; else if (e == "fireflies") s.fireflies = true; else if (e == "aurora") s.aurora = true; else if (e == "shoot") s.shoot = true; else if (e == "birds") s.birds = true; }
             s.amount = Num(Get(d, "amount"), 220); s.speed = Num(Get(d, "speed"), 100); s.bright = Num(Get(d, "brightness"), 35); s.wind = Num(Get(d, "wind"), 15);
             object ck = Get(d, "clock");
             if (ck != null && !(ck is string)) { s.clockReal = false; s.hour = Num(ck, 12); }
@@ -335,6 +335,7 @@ static class Program
             string a = args.Length > 0 ? args[0] : "--picker";
             if (a == "--picker") return Picker.Run();
             if (a == "--bench") return Bench(args);
+            if (a == "--shot") return Shot(args);
             if (a == "--remove") return Picker.RemoveAll();
             if ((a == "--on" || a == "--off") && args.Length > 1) return Wt.SwitchByName(args[1], a == "--on") ? 0 : 1;
 
@@ -397,6 +398,27 @@ static class Program
             sb.AppendLine(string.Format("{0,-18} {1:0.00} ms/frame", ((Dictionary<string, object>)o)["name"], sw.Elapsed.TotalMilliseconds / n));
         }
         File.WriteAllText(Path.Combine(Paths.Run, "bench.txt"), sb.ToString());
+        return 0;
+    }
+
+    /* --shot <w> <h> <look.json> <out.png> [seconds]: dev only. Runs the backdrop's drawing code for a look at the bench's frame step, no window,
+       and saves the last frame as the terminal would show it on the background #282828 (6 seconds unless given). */
+    static int Shot(string[] a)
+    {
+        int w = int.Parse(a[1]), h = int.Parse(a[2]); double secs = a.Length > 5 ? double.Parse(a[5], System.Globalization.CultureInfo.InvariantCulture) : 6;
+        var fx = new Fx(); fx.S = Config.Parse(File.ReadAllText(a[3])); fx.BgR = fx.BgG = fx.BgB = 40; fx.Boost = 1; fx.Resize(w, h);
+        int n = Math.Max(1, (int)Math.Round(secs * 30));
+        for (int i = 0; i < n; i++) fx.Draw(1 / 30.0, i / 30.0);
+        var px = new int[fx.W * fx.H];
+        for (int i = 0; i < px.Length; i++)
+        {
+            int o = fx.Out[i], k = 255 - (o >> 24 & 255);                               /* premultiplied, so: colour + background x what shows through */
+            int r = Math.Min(255, (o >> 16 & 255) + 40 * k / 255), g = Math.Min(255, (o >> 8 & 255) + 40 * k / 255), b = Math.Min(255, (o & 255) + 40 * k / 255);
+            px[i] = unchecked((int)0xFF000000) | r << 16 | g << 8 | b;
+        }
+        var img = BitmapSource.Create(fx.W, fx.H, 96, 96, PixelFormats.Bgra32, null, px, fx.W * 4);
+        var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(img));
+        using (var f = File.Create(a[4])) enc.Save(f);
         return 0;
     }
 }

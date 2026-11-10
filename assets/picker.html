@@ -323,6 +323,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
         <label class="sw"><span class="tank mini" data-tank="fireflies"><input type="checkbox" name="fx" id="x-fireflies" value="fireflies"></span>Fireflies</label>
         <label class="sw"><span class="tank mini" data-tank="aurora"><input type="checkbox" name="fx" id="x-aurora" value="aurora"></span>Aurora</label>
         <label class="sw"><span class="tank mini" data-tank="shoot"><input type="checkbox" name="fx" id="x-shoot" value="shoot"></span>Shooting stars</label>
+        <label class="sw"><span class="tank mini" data-tank="birds"><input type="checkbox" name="fx" id="x-birds" value="birds"></span>Birds</label>
       </div>
     </section>
 
@@ -339,6 +340,11 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
         <label><input type="radio" name="scene" id="n-starfield" value="starfield"><span>Starfield</span></label>
         <label><input type="radio" name="scene" id="n-code" value="code"><span>Code rain</span></label>
         <label><input type="radio" name="scene" id="n-lava" value="lava"><span>Lava lamp</span></label>
+        <label><input type="radio" name="scene" id="n-lighthouse" value="lighthouse"><span>Lighthouse</span></label>
+        <label><input type="radio" name="scene" id="n-peaks" value="peaks"><span>Moonrise peaks</span></label>
+        <label><input type="radio" name="scene" id="n-jelly" value="jelly"><span>Jellyfish</span></label>
+        <label><input type="radio" name="scene" id="n-volcano" value="volcano"><span>Volcano</span></label>
+        <label><input type="radio" name="scene" id="n-neon" value="neon"><span>Neon street</span></label>
       </div>
     </section>
 
@@ -415,7 +421,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   var cv = document.getElementById('fx'), cx = cv.getContext('2d'), stage = cv.parentElement;
   var sk = document.createElement('canvas'), sx = sk.getContext('2d');
   var S = { kind: 'rain', sky: 'cloudy', scene: 'none', clock: 'real', style: 'pixel', amount: 220, speed: 100, bright: 35, wind: 15, hour: 12,
-            fog: false, fireflies: false, aurora: false, shoot: false, fps: 30,
+            fog: false, fireflies: false, aurora: false, shoot: false, birds: false, fps: 30,
             tintScene: false, tintWeather: false, tintExtras: false, thue: 200, rainbow: false, rspeed: 50 };
 
   /* recolouring: while TINT is set, every colour drawn keeps its light/dark value but takes the tint's hue. TINT = null draws today's colours untouched. */
@@ -1006,7 +1012,381 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     }
   }
 
+  /* ---------- session 9: five new scenes and the birds extra ----------
+     Each keeps its own state, lays itself out again when the stage size changes and draws plain blocks with R(), so a
+     line-by-line port to Fx.cs stays easy. They run only when their own value is picked, and they take their random
+     numbers from r9(), so the effects that were already here see exactly the same Math.random() numbers as before. */
+  var R9S = 20261110;
+  function r9() {                                   /* mulberry32 */
+    R9S = (R9S + 0x6D2B79F5) | 0;
+    var t = Math.imul(R9S ^ (R9S >>> 15), 1 | R9S);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function r9i(n) { return Math.floor(r9() * n); }
+  function tri(u) { u -= Math.floor(u); return 1 - Math.abs(2 * u - 1); }      /* a sharp up-and-down wave, 0..1 */
+
+  /* lighthouse: a striped tower on a rock at the right; its beam sweeps round over a dark sea */
+  var LH = { key: '' };
+  function lhInit() {
+    LH = { key: Wa + 'x' + Ha, y1: [], y2: [], fo: [], gl: [] };
+    for (var n = 0; n < 22; n++) LH.gl.push({ x: r9(), y: r9(), p: r9() * 6.28 });
+  }
+  function drawLighthouse(dt) {
+    if (LH.key !== Wa + 'x' + Ha) lhInit();
+    var a = Math.min(1, B * 2.2), sea = Math.round(Ha * 0.74), near = Math.round(Ha * 0.86), th = Math.max(14, Math.round(Ha * 0.4));
+    var tx = Math.round(Wa * 0.8), bw = Math.max(5, Math.round(th * 0.17)), tw = Math.max(3, bw - 2), base = sea - 3, top = base - th + 1, ly = top - 3;
+    var ang = T * 0.7, cs = Math.cos(ang), dir = cs < 0 ? -1 : 1, L = Wa * 0.95 * Math.abs(cs), bb = Math.sin(ang) > 0 ? 1 : 0.5;
+    var flash = Math.sin(ang) > 0 ? Math.pow(1 - Math.abs(cs), 8) : 0, n, k, x, y, w, hh, e;
+    for (k = 2; k < L; k += 2) {                    /* the beam: wider and fainter further out, brighter while it swings towards us */
+      hh = 1 + Math.floor(k * 0.06); x = tx + dir * k - (dir < 0 ? 2 : 0); y = ly + Math.round(k * 0.03);
+      cx.fillStyle = rgb([250, 214, 130], a * 0.15 * bb * (1 - k / L)); R(x, y - hh, 2, hh * 2 + 1);
+      if (hh > 1) { cx.fillStyle = rgb([251, 241, 199], a * 0.16 * bb * (1 - k / L)); R(x, y - 1, 2, 3); }
+    }
+    if (flash > 0.02) {                             /* it looks straight at us: the lamp flares */
+      w = 3 + Math.round(flash * 9); cx.fillStyle = rgb([251, 241, 199], a * 0.2 * flash);
+      R(tx - w, ly - w, w * 2 + 1, w * 2 + 1); R(tx - (w >> 1), ly - (w >> 1), (w >> 1) * 2 + 1, (w >> 1) * 2 + 1);
+    }
+    for (x = 0; x < Wa; x++) {
+      LH.y1[x] = Math.round(sea + Math.sin(x * 0.07 + T * 0.8) * 0.7 + Math.sin(x * 0.21 - T * 1.3) * 0.5);
+      e = Math.sin(x * 0.045 - T * 1.1); LH.fo[x] = e > 0.8;
+      LH.y2[x] = Math.round(near + e * 1.5 + Math.sin(x * 0.13 + T * 1.7) * 0.7);
+    }
+    cx.fillStyle = rgb([40, 92, 112], a * 0.6); for (x = 0; x < Wa; x++) R(x, LH.y1[x], 1, Math.max(0, LH.y2[x] - LH.y1[x]));
+    cx.fillStyle = rgb([131, 165, 152], a * 0.7); for (x = 0; x < Wa; x++) R(x, LH.y1[x], 1, 1);
+    cx.fillStyle = rgb([251, 241, 199], a * 0.8 * bb);                         /* glints where the beam falls on the water */
+    for (n = 0; n < LH.gl.length; n++) {
+      var gp = LH.gl[n], gx = gp.x * Wa, off = (gx - tx) * dir;
+      if (off > 4 && off < L && Math.sin(T * 3 + gp.p) > 0.2) R(gx, sea + 2 + gp.y * (near - sea - 2), 2, 1);
+    }
+    cx.fillStyle = rgb([46, 44, 44], Math.min(1, a * 1.3));                    /* the rock */
+    for (k = 0; k < near - base + 2; k++) { w = bw + 2 + Math.round(k * 1.6); R(tx - w, base + k, w * 2 + 1, 1); }
+    cx.fillStyle = rgb([80, 73, 69], a); R(tx - bw - 2, base, 3, 1); R(tx - bw - 5, base + 2, 3, 1);
+    var red = rgb([204, 36, 29], a), white = rgb([235, 219, 178], a), shade = rgb([29, 32, 33], a * 0.35), band = Math.max(3, Math.round(th / 6));
+    for (k = 0; k < th; k++) {                      /* the tower, in red and white bands */
+      w = Math.round(bw - (bw - tw) * k / th); x = tx - (w >> 1); y = base - k;
+      cx.fillStyle = Math.floor(k / band) % 2 ? white : red; R(x, y, w, 1);
+      cx.fillStyle = shade; R(x + w - 1, y, 1, 1);
+    }
+    cx.fillStyle = rgb([29, 32, 33], a); R(tx - 1, base - 2, 2, 3);
+    x = tx - (tw >> 1);
+    cx.fillStyle = rgb([60, 56, 54], a); R(x - 1, top - 1, tw + 2, 1);                          /* the gallery */
+    cx.fillStyle = rgb([250, 189, 47], a * (0.75 + 0.25 * flash)); R(x, top - 4, tw, 3);        /* the lamp room */
+    cx.fillStyle = rgb([251, 241, 199], a); R(tx, ly, 1, 1);
+    cx.fillStyle = rgb([157, 0, 6], a); R(x, top - 5, tw, 1); R(x + 1, top - 6, Math.max(1, tw - 2), 1);
+    cx.fillStyle = rgb([7, 80, 104], a * 0.75); for (x = 0; x < Wa; x++) R(x, LH.y2[x], 1, Ha - LH.y2[x] + 1);
+    cx.fillStyle = rgb([235, 219, 178], a * 0.85); for (x = 0; x < Wa; x++) if (LH.fo[x]) R(x, LH.y2[x], 1, 1);
+    cx.fillStyle = rgb([131, 165, 152], a * 0.6); for (x = 0; x < Wa; x++) if (!LH.fo[x]) R(x, LH.y2[x], 1, 1);
+    cx.fillStyle = rgb([251, 241, 199], a);                                    /* spray where the waves hit the rock */
+    for (k = 0; k < 6; k++) { e = Math.sin(T * 2.4 + k * 1.9); if (e > 0.5) R(tx - bw - 6 + k * Math.round((bw + 6) / 3), near - 1 - Math.round((e - 0.5) * 6), 1, 1); }
+  }
+
+  /* peaks: three ranges of snowy mountains, a big moon rising slowly from behind them, thin clouds drifting past */
+  var PK = { key: '' };
+  function pkInit() {
+    PK = { key: Wa + 'x' + Ha, y: [[], [], []], sn: [[], []], lit: [[], []], cl: [], tr: [] };
+    var spec = [[0.64, 0.36, 2.1], [0.76, 0.27, 3.3], [0.91, 0.1, 6.5]], l, x, y, p1, p2, p3, u, h, line, dep;   /* valley line and peak height (parts of the height), peaks across */
+    for (l = 0; l < 3; l++) {
+      p1 = r9(); p2 = r9(); p3 = r9();
+      for (x = 0; x < Wa; x++) {
+        u = x / Wa * spec[l][2];
+        h = tri(u + p1) * 0.62 + tri(u * 2.3 + p2) * 0.26 + tri(u * 5.9 + p3) * 0.12;
+        PK.y[l][x] = Math.round(Ha * (spec[l][0] - spec[l][1] * h));
+      }
+      if (l < 2) {
+        line = Ha * (spec[l][0] - spec[l][1] * 0.52);
+        for (x = 0; x < Wa; x++) {
+          y = PK.y[l][x]; dep = y < line ? Math.round(Math.min(line - y, 1.5 + (line - y) * 0.45) + (Math.sin(x * 0.7 + l * 3) + 1) * 0.8) : 0;
+          PK.sn[l][x] = dep; PK.lit[l][x] = PK.y[l][Math.min(Wa - 1, x + 3)] >= PK.y[l][Math.max(0, x - 3)];     /* slopes going down to the right face the moon */
+        }
+      }
+    }
+    for (x = 2; x < Wa - 2; x += 3) if (r9() < 0.4) PK.tr.push([x, 3 + r9i(Math.max(2, Math.round(Ha * 0.04)))]);
+    for (l = 0; l < 4; l++) PK.cl.push({ x: r9() * 1.3 - 0.15, y: 0.3 + r9() * 0.26, w: Math.max(9, Math.round((14 + r9i(18)) * Math.min(1, Wa / 250))), sp: 0.5 + r9() });
+  }
+  function drawPeaks(dt) {
+    if (PK.key !== Wa + 'x' + Ha) pkInit();
+    var a = Math.min(1, B * 2.6), l, x, y, n, k, c, rr, half, y0, y1, col;
+    /* the moon, column by column, cut off where the far range stands in front of it (so it hides even when see-through) */
+    var ph = ((T + 50) % 170) / 170, mr = Math.max(4, Math.round(Ha * 0.085)), mx = Math.round(Wa * (0.55 + ph * 0.12)), my = Math.round(Ha * 0.72 - ph * (Ha * 0.72 + mr * 2));
+    for (k = 2; k >= 0; k--) {
+      rr = mr + k * 3; cx.fillStyle = k ? rgb([213, 196, 161], a * 0.07) : rgb([235, 219, 178], a);
+      for (x = -rr; x <= rr; x++) {
+        col = mx + x; if (col < 0 || col >= Wa) continue;
+        half = Math.floor(Math.sqrt(rr * rr - x * x) + 0.5); y0 = my - half; y1 = Math.min(my + half, PK.y[0][col] - 1);
+        if (y1 >= y0) R(col, y0, 1, y1 - y0 + 1);
+      }
+    }
+    cx.fillStyle = rgb([189, 174, 147], a);
+    x = mx - (mr >> 1); if (x >= 0 && x < Wa && my < PK.y[0][x] - 1) R(x, my - 1, 2, 2);
+    x = mx + 1; if (x < Wa && my + (mr >> 1) < PK.y[0][x] - 1) R(x, my + (mr >> 1) - 1, 2, 1);
+    var body = [rgb([92, 100, 130], a), rgb([58, 64, 90], a), rgb([28, 31, 40], a)], snowL = rgb([235, 219, 178], a), snowD = rgb([150, 158, 180], a);
+    for (l = 0; l < 3; l++) {
+      cx.fillStyle = body[l]; for (x = 0; x < Wa; x++) R(x, PK.y[l][x], 1, Ha - PK.y[l][x] + 1);
+      if (l < 2) {
+        cx.fillStyle = snowL; for (x = 0; x < Wa; x++) if (PK.sn[l][x] && PK.lit[l][x]) R(x, PK.y[l][x], 1, PK.sn[l][x]);
+        cx.fillStyle = snowD; for (x = 0; x < Wa; x++) if (PK.sn[l][x] && !PK.lit[l][x]) R(x, PK.y[l][x], 1, PK.sn[l][x]);
+      }
+      if (l === 0) {                                /* thin clouds between the far range and the middle one */
+        cx.fillStyle = rgb([189, 174, 147], a * 0.3);
+        for (n = 0; n < PK.cl.length; n++) {
+          c = PK.cl[n]; c.x += dt * SP * (0.006 + S.wind / 100 * 0.04) * c.sp;
+          if (c.x > 1.15) c.x -= 1.3; else if (c.x < -0.15) c.x += 1.3;
+          x = Math.round(c.x * Wa); y = Math.round(c.y * Ha);
+          R(x + 3, y - 1, c.w - 7, 1); R(x, y, c.w, 1); R(x + 2, y + 1, c.w - 5, 1);
+        }
+      }
+    }
+    cx.fillStyle = body[2];                         /* pines on the near hills */
+    for (n = 0; n < PK.tr.length; n++) { var tr = PK.tr[n], ty = PK.y[2][tr[0]] - tr[1] - 1; for (k = 0; k <= tr[1]; k++) R(tr[0] - (k >> 1), ty + k, (k >> 1) * 2 + 1, 1); }
+  }
+
+  /* jellyfish: a deep sea with faint light from above, sinking specks, and jellyfish that pulse their way up */
+  var JL = null, JSN = [], JCOL = [[234, 140, 190], [180, 130, 240], [110, 200, 225], [150, 220, 160]];
+  function jlInit() {
+    JL = []; JSN = [];
+    for (var n = 0; n < 8; n++) JL.push({ x: r9(), y: r9() * 1.2, z: r9(), p: r9() * 6.28, sp: 0.75 + r9() * 0.5, c: n % JCOL.length });
+    JL.sort(function (m, q) { return m.z - q.z; });
+    for (n = 0; n < 46; n++) JSN.push({ x: r9(), y: r9(), v: 0.012 + r9() * 0.02, p: r9() * 6.28 });
+  }
+  function drawJelly(dt) {
+    if (!JL) jlInit();
+    var a = Math.min(1, B * 2.4), n, k, i, x, y, s, sz = Math.max(0.6, Math.min(1.6, Ha / 80));
+    cx.fillStyle = 'rgba(6,26,62,' + B * 0.5 + ')'; cx.fillRect(0, 0, W, H);
+    for (k = 0; k < 3; k++) {                       /* three shafts of light, fainter further down */
+      x = Wa * (0.12 + k * 0.31) + Math.sin(T * 0.13 + k * 2.1) * Wa * 0.04;
+      for (i = 0; i < 4; i++) {
+        cx.fillStyle = rgb([131, 190, 200], a * 0.05 * (1 - i / 4));
+        for (y = Math.round(i * Ha * 0.18); y < Math.round((i + 1) * Ha * 0.18); y += 2) R(x + y * 0.3, y, 5 + Math.round(y * 0.05), 2);
+      }
+    }
+    cx.fillStyle = rgb([189, 214, 198], a * 0.4);
+    for (n = 0; n < JSN.length; n++) { s = JSN[n]; s.y += s.v * dt * SP; if (s.y > 1.02) { s.y = -0.02; s.x = r9(); } R(s.x * Wa + Math.sin(T * 0.5 + s.p) * 2, s.y * Ha, 1, 1); }
+    for (n = 0; n < JL.length; n++) {
+      var j = JL[n], col = JCOL[j.c], lite = mix(col, [251, 241, 199], 0.5), bw = Math.round((2.5 + j.z * 4.5) * sz), al = a * (0.5 + 0.5 * j.z);
+      j.p += dt * SP * j.sp * 2.2;
+      var pu = Math.pow(Math.max(0, Math.sin(j.p)), 2);                        /* 1 = the bell squeezed: that pushes it up */
+      j.y -= dt * SP * (0.004 + pu * 0.045) * (0.6 + j.z * 0.7);
+      j.x += dt * SP * (Math.sin(j.p * 0.13 + n) * 0.004 + S.wind / 6000);
+      if (j.y < -0.3) { j.y = 1.1; j.x = r9(); }
+      if (j.x > 1.1) j.x -= 1.2; else if (j.x < -0.1) j.x += 1.2;
+      var X = Math.round(j.x * Wa), Y = Math.round(j.y * Ha), hw = Math.max(2, Math.round(bw * (1 - 0.3 * pu))), bh = Math.max(2, Math.round(bw * (0.85 + 0.35 * pu))), tl = Math.round(bw * 2 + 2 + 3 * (1 - pu));
+      cx.fillStyle = rgb(col, al * (0.05 + 0.07 * pu)); R(X - hw - 3, Y - 3, hw * 2 + 7, bh + 6 + (tl >> 1));
+      cx.fillStyle = rgb(col, al * 0.45);
+      var nt = hw > 3 ? 4 : 3;
+      for (k = 0; k < nt; k++) {                    /* the tentacles trail and wave */
+        x = X - hw + 1 + Math.round(k * (hw * 2 - 2) / (nt - 1));
+        for (i = 0; i < tl; i++) if (i < tl * 0.6 || i % 2 === 0) R(x + Math.sin(T * 2 + k * 1.4 + i * 0.4 + j.p * 0.5) * i * 0.13, Y + bh + i, 1, 1);
+      }
+      cx.fillStyle = rgb(lite, al * 0.5);           /* the frilly arms in the middle */
+      for (i = 0; i < tl * 0.7; i++) R(X - 1 + Math.sin(T * 1.6 + i * 0.5 + n) * 0.8, Y + bh + i, 2, 1);
+      cx.fillStyle = rgb(col, al * 0.9);            /* the bell, round on top */
+      for (i = 0; i < bh; i++) { var tt = (bh - i) / bh, w2 = Math.max(1, Math.round(hw * Math.sqrt(1 - tt * tt * 0.8))); R(X - w2, Y + i, w2 * 2 + 1, 1); }
+      cx.fillStyle = rgb(lite, al * (0.65 + 0.35 * pu)); R(X - hw, Y + bh - 1, hw * 2 + 1, 1); R(X - 1, Y + 1, 2, 1);
+    }
+  }
+
+  /* volcano: a dark cone on the right, glowing at the top, lava running down, bursts of lava, smoke and falling ash */
+  var VO = { key: '' };
+  function voInit() {
+    VO = { key: Wa + 'x' + Ha, top: [], riv: [], fx: [], sm: [], ash: [], next: 1.5, boom: 0, smT: 0 };
+    var vx = Math.round(Wa * 0.68), pk = Math.round(Ha * 0.46), cw = Math.max(3, Math.round(Wa * 0.03)), half = Wa * 0.34, gr = Math.round(Ha * 0.93), x, d, y, r, k, q;
+    VO.vx = vx; VO.pk = pk; VO.cw = cw;
+    for (x = 0; x < Wa; x++) {
+      d = Math.abs(x - vx) - cw;
+      y = d <= 0 ? pk + (d < -1 ? 2 : 0) : pk + (gr - pk) * Math.pow(Math.min(1, d / half), 0.7) + (r9() - 0.5) * 1.4;
+      VO.top.push(Math.round(y));
+    }
+    for (r = 0; r < 3; r++) {                       /* lava runs down the face from the rim, staying inside the slope */
+      var side = r % 2 ? 1 : -1, fr = 0.25 + r * 0.22, wob = r9() * 6, pts = [];
+      for (y = pk + 1; y < gr; y++) { q = (y - pk) / (gr - pk); pts.push([Math.round(vx + side * (cw + half * Math.pow(q, 1 / 0.7) * fr + Math.sin(y * 0.35 + wob) * 1.2)), y]); }
+      VO.riv.push({ p: pts, ph: r9() * 6 });
+    }
+    for (k = 0; k < 40; k++) VO.ash.push({ x: r9(), y: r9(), v: 0.02 + r9() * 0.03, p: r9() * 6.28, hot: r9() < 0.15 });
+  }
+  function drawVolcano(dt) {
+    if (VO.key !== Wa + 'x' + Ha) voInit();
+    var a = Math.min(1, B * 2.2), vx = VO.vx, pk = VO.pk, cw = VO.cw, n, k, i, x, y, o, f, r;
+    VO.boom = Math.max(0, VO.boom - dt * SP * 0.8); VO.next -= dt * SP;
+    var spawn = dt * SP * 9;
+    if (VO.next <= 0) { VO.next = 3 + r9() * 5; VO.boom = 1; spawn += 28; }
+    VO.smT += dt * SP;                              /* smoke: puffs rise out of the crater, grow, and lean with the wind */
+    if (VO.smT > 0.45 && VO.sm.length < 22) { VO.smT = 0; VO.sm.push({ x: vx + (r9() - 0.5) * cw, y: pk - 2, t: 0, life: 6 + r9() * 4 }); }
+    for (n = VO.sm.length - 1; n >= 0; n--) {
+      o = VO.sm[n]; o.t += dt * SP;
+      if (o.t > o.life) { VO.sm.splice(n, 1); continue; }
+      f = o.t / o.life; o.y -= dt * SP * (7 - f * 4); o.x += dt * SP * (1.5 + S.wind * 0.3 * f);
+      r = Math.round(2 + f * 8);
+      cx.fillStyle = rgb(mix([150, 60, 30], [102, 92, 84], Math.min(1, f * 3)), a * 0.22 * (1 - f));
+      R(o.x - r, o.y - (r >> 1), r * 2, r); R(o.x - (r >> 1), o.y - r, r, r * 2);
+    }
+    var pul = 0.7 + 0.3 * Math.sin(T * 2.3) + VO.boom * 0.8, gh = cw + 10;   /* the glow over the crater: two soft domes */
+    for (k = 0; k < 2; k++) {
+      cx.fillStyle = rgb([254, 128, 25], a * (k ? 0.1 : 0.06) * pul);
+      var gr2 = k ? gh * 0.6 : gh;
+      for (i = 0; i < gr2; i++) { var gw = Math.round((cw + gr2) * Math.sqrt(1 - (i / gr2) * (i / gr2))); R(vx - gw, pk - i, gw * 2 + 1, 1); }
+    }
+    cx.fillStyle = rgb([34, 24, 26], Math.min(1, a * 1.3)); for (x = 0; x < Wa; x++) R(x, VO.top[x], 1, Ha - VO.top[x] + 1);
+    cx.fillStyle = rgb([92, 54, 40], a); for (x = 0; x < Wa; x++) if (VO.top[x] < Ha * 0.92) R(x, VO.top[x], 1, 1);
+    cx.fillStyle = rgb([204, 36, 29], a * (0.12 + 0.1 * VO.boom));
+    for (k = 0; k < 4; k++) R(vx - cw - 1 - k * 2, pk + 1 + k * 2, (cw + 1 + k * 2) * 2 + 1, 2);
+    var heat = [rgb(PAL[20], a), rgb(PAL[28], a), rgb(PAL[34], a)];        /* lava: bright pulses run down it */
+    for (k = 0; k < 3; k++) {
+      cx.fillStyle = heat[k];
+      for (n = 0; n < VO.riv.length; n++) {
+        var rv = VO.riv[n];
+        for (i = 0; i < rv.p.length; i++) { var hv = Math.sin(i * 0.45 - T * 3 + rv.ph), lv = hv > 0.6 ? 2 : hv > -0.2 ? 1 : 0; if (lv === k) R(rv.p[i][0], rv.p[i][1], i > rv.p.length * 0.6 ? 2 : 1, 1); }
+      }
+    }
+    while (spawn > 0 && VO.fx.length < 90) {        /* lava thrown up: a little all the time, a burst now and then */
+      if (r9() < spawn) { var big = VO.boom > 0.95; VO.fx.push({ x: vx + (r9() - 0.5) * cw * 2, y: pk - 1, vx: (r9() - 0.5) * (big ? 30 : 12), vy: -(10 + r9() * (big ? 34 : 16)), t: 0, life: 1.2 + r9() * 1.4 }); }
+      spawn -= 1;
+    }
+    for (n = VO.fx.length - 1; n >= 0; n--) {
+      o = VO.fx[n]; o.t += dt * SP; o.vy += 30 * dt * SP; o.x += (o.vx + S.wind * 0.15) * dt * SP; o.y += o.vy * dt * SP;
+      x = Math.round(o.x);
+      if (o.t > o.life || x < 0 || x >= Wa || o.y > VO.top[x]) { VO.fx.splice(n, 1); continue; }
+      f = 1 - o.t / o.life; cx.fillStyle = rgb(PAL[Math.round(12 + f * 24)], a * Math.min(1, f * 2)); R(o.x, o.y, 1, 1);
+    }
+    for (n = 0; n < VO.ash.length; n++) {
+      o = VO.ash[n]; o.y += o.v * dt * SP; o.x += dt * SP * (S.wind / 100 * 0.05 + Math.sin(T * 0.7 + o.p) * 0.004);
+      if (o.y > 1.02) { o.y = -0.02; o.x = r9(); }
+      if (o.x > 1.02) o.x -= 1.04; else if (o.x < -0.02) o.x += 1.04;
+      cx.fillStyle = o.hot ? rgb([254, 128, 25], a * (0.5 + 0.5 * Math.sin(T * 5 + o.p))) : rgb([146, 131, 116], a * 0.45);
+      R(o.x * Wa, o.y * Ha, 1, 1);
+    }
+  }
+
+  /* neon street: dark blocks at night, neon signs that hum and sometimes flicker, their colours in the wet street, a car now and then */
+  var NF9 = { A: ['.x.', 'x.x', 'xxx', 'x.x', 'x.x'], B: ['xx.', 'x.x', 'xx.', 'x.x', 'xx.'], C: ['.xx', 'x..', 'x..', 'x..', '.xx'], E: ['xxx', 'x..', 'xx.', 'x..', 'xxx'],
+              F: ['xxx', 'x..', 'xx.', 'x..', 'x..'], H: ['x.x', 'x.x', 'xxx', 'x.x', 'x.x'], I: ['xxx', '.x.', '.x.', '.x.', 'xxx'], L: ['x..', 'x..', 'x..', 'x..', 'xxx'], M: ['x.x', 'xxx', 'xxx', 'x.x', 'x.x'],
+              N: ['xx.', 'x.x', 'x.x', 'x.x', 'x.x'], O: ['.x.', 'x.x', 'x.x', 'x.x', '.x.'], P: ['xx.', 'x.x', 'xx.', 'x..', 'x..'], R: ['xx.', 'x.x', 'xx.', 'x.x', 'x.x'],
+              T: ['xxx', '.x.', '.x.', '.x.', '.x.'], '2': ['xx.', '..x', '.x.', 'x..', 'xxx'], '4': ['x.x', 'x.x', 'xxx', '..x', '..x'] };
+  var NCOL = [[255, 92, 180], [92, 232, 246], [190, 120, 255], [250, 189, 47], [142, 236, 120]], NWORD = ['BAR', 'OPEN', '24H', 'RAMEN', 'CAFE', 'HOTEL'], NSHORT = ['INN', 'BAR', 'TEA', '24H'];
+  var NE = { key: '' };
+  function neSign(word, vert, x, y, c, fs) {       /* a sign as rectangles: [x, y, w, h, 0 = letters / 1 = frame]; fs = how big one font pixel is */
+    var s = { x: x, y: y, w: (vert ? 7 : word.length * 4 + 3) * fs, h: (vert ? word.length * 6 + 3 : 9) * fs, c: c, f: (c + 2) % NCOL.length, rr: [], fl: 0, bad: false }, k, r, q, st, gl, on;
+    for (k = 0; k < word.length; k++) {
+      gl = NF9[word.charAt(k)];
+      var ox = vert ? 2 : 2 + k * 4, oy = vert ? 2 + k * 6 : 2;
+      for (r = 0; r < 5; r++) for (q = 0, st = -1; q <= 3; q++) {
+        on = q < 3 && gl[r].charAt(q) === 'x';
+        if (on && st < 0) st = q;
+        if (!on && st >= 0) { s.rr.push([(ox + st) * fs, (oy + r) * fs, (q - st) * fs, fs, 0]); st = -1; }
+      }
+    }
+    s.rr.push([0, 0, s.w, fs, 1], [0, s.h - fs, s.w, fs, 1], [0, fs, fs, s.h - 2 * fs, 1], [s.w - fs, fs, fs, s.h - 2 * fs, 1]);
+    return s;
+  }
+  function neInit() {
+    var fs = Ha >= 90 ? 2 : 1;                      /* in a big window the signs and blocks are drawn twice as chunky */
+    NE = { key: Wa + 'x' + Ha, yH: Math.round(Ha * 0.72), bl: [], sg: [], wn: [], rp: [], ra: 0, car: null };
+    var x = -2 * fs, n = 0, w, h, yH = NE.yH, word, sw, sh, wx, wy;
+    while (x < Wa) {
+      w = (13 + r9i(15)) * fs; h = Math.round(yH * (0.32 + r9() * 0.5));
+      NE.bl.push([x, w, h]);
+      for (wy = yH - h + 3 * fs; wy < yH - 3 * fs; wy += 4 * fs) for (wx = 2 * fs; wx < w - 2 * fs; wx += 3 * fs) if (r9() < 0.1) NE.wn.push([x + wx, wy, r9() < 0.3 ? 1 : 0]);
+      word = NWORD[n % NWORD.length]; sw = (word.length * 4 + 3) * fs; sh = 21 * fs;
+      if (n % 5 !== 4) {
+        if (n % 3 === 1 && h >= sh + 5 * fs) NE.sg.push(neSign(NSHORT[n % NSHORT.length], true, x + w - 3 * fs, yH - h + 3 * fs + r9i(Math.max(1, h - sh - 6 * fs)), n % NCOL.length, fs));
+        else {
+          if (sw > w - 2 * fs) { word = NSHORT[n % NSHORT.length]; sw = 15 * fs; }
+          if (sw <= w - 2 * fs && h >= 13 * fs)     /* most hang low on the front, near the street, so the street shows them; some sit up top */
+            NE.sg.push(neSign(word, false, x + ((w - sw) >> 1), n % 2 ? yH - h + 3 * fs : Math.max(yH - h + 2 * fs, yH - 12 * fs - r9i(Math.max(1, Math.round(h * 0.3)))), n % NCOL.length, fs));
+        }
+      }
+      x += w + (1 + r9i(3)) * fs; n++;
+    }
+    if (NE.sg.length) NE.sg[r9i(NE.sg.length)].bad = true;          /* one of them has a loose wire */
+  }
+  function drawNeon(dt) {
+    if (NE.key !== Wa + 'x' + Ha) neInit();
+    var a = Math.min(1, B * 2.4), yH = NE.yH, n, k, i, s, r, x, y, o, wet = S.kind === 'rain' || S.kind === 'thunder';
+    cx.fillStyle = rgb([22, 22, 32], a); for (n = 0; n < NE.bl.length; n++) { o = NE.bl[n]; R(o[0], yH - o[2], o[1], o[2]); }
+    cx.fillStyle = rgb([44, 42, 60], a); for (n = 0; n < NE.bl.length; n++) { o = NE.bl[n]; R(o[0], yH - o[2], o[1], 1); }
+    for (k = 0; k < 2; k++) { cx.fillStyle = k ? rgb([120, 90, 170], a * 0.6) : rgb([120, 96, 60], a * 0.6); for (n = 0; n < NE.wn.length; n++) { o = NE.wn[n]; if (o[2] === k) R(o[0], o[1], 2, 1); } }
+    cx.fillStyle = rgb([18, 18, 26], a * 0.8); R(0, yH, Wa, Ha - yH + 1);         /* the wet street */
+    cx.fillStyle = rgb([70, 66, 84], a); R(0, yH, Wa, 1);
+    cx.fillStyle = rgb([80, 73, 69], a * 0.45); for (x = 2; x < Wa; x += 14) R(x, Math.round(yH + (Ha - yH) * 0.55), 6, 1);
+    for (n = 0; n < NE.sg.length; n++) {
+      s = NE.sg[n];
+      if (s.fl > 0) s.fl -= dt * SP; else if (r9() < dt * SP * (s.bad ? 0.5 : 0.06)) s.fl = 0.25 + r9() * 0.6;
+      var lit = s.fl > 0 && Math.floor(s.fl * 22) % 3 === 0 ? 0.18 : 1, tc = NCOL[s.c], fc = NCOL[s.f], gy;
+      cx.fillStyle = rgb(tc, a * 0.07 * lit); R(s.x - 3, s.y - 3, s.w + 6, s.h + 6);
+      cx.fillStyle = rgb(tc, a * 0.1 * lit); R(s.x - 1, s.y - 1, s.w + 2, s.h + 2);
+      cx.fillStyle = rgb([16, 14, 22], a); R(s.x + 1, s.y + 1, s.w - 2, s.h - 2);
+      for (k = 0; k < 2; k++) {
+        cx.fillStyle = rgb(k ? fc : tc, a * lit * (k ? 0.85 : 1));
+        for (i = 0; i < s.rr.length; i++) { r = s.rr[i]; if (r[4] === k) R(s.x + r[0], s.y + r[1], r[2], r[3]); }
+      }
+      gy = yH + 1 + Math.round((yH - s.y - s.h) * 0.7);                       /* its reflection, squashed and broken up by ripples */
+      if (gy < Ha) { cx.fillStyle = rgb(tc, a * 0.05 * lit); R(s.x - 2, gy, s.w + 4, Math.min(Math.round(s.h * 0.7) + 2, Ha - gy)); }
+      for (k = 0; k < 2; k++) {
+        cx.fillStyle = rgb(k ? fc : tc, a * lit * 0.3);
+        for (i = 0; i < s.rr.length; i++) {
+          r = s.rr[i]; if (r[4] !== k) continue;
+          for (y = 0; y < r[3]; y++) {
+            var ry = yH + 1 + Math.round((yH - (s.y + r[1] + y)) * 0.7);
+            if (ry <= yH || ry >= Ha || (ry + Math.floor(T * 6)) % 3 === 0) continue;
+            R(s.x + r[0] + Math.round(Math.sin(ry * 1.3 + T * 3) * 1.2), ry, r[2], 1);
+          }
+        }
+      }
+    }
+    NE.ra += dt * SP * (wet ? 16 : 2);             /* rings on the puddles, many more while it rains */
+    if (NE.ra > 40) NE.ra = 40;                    /* a wild speed must not stall the frame */
+    while (NE.ra >= 1) { NE.ra -= 1; if (NE.rp.length < 40) NE.rp.push({ x: r9() * Wa, y: yH + 2 + r9() * (Ha - yH - 2), t: 0 }); }
+    for (n = NE.rp.length - 1; n >= 0; n--) {
+      o = NE.rp[n]; o.t += dt * SP; if (o.t > 0.7) { NE.rp.splice(n, 1); continue; }
+      k = 1 + Math.round(o.t * 9); cx.fillStyle = rgb([131, 165, 152], a * 0.55 * (1 - o.t / 0.7)); R(o.x - (k >> 1), o.y, k, 1);
+    }
+    if (!NE.car && r9() < dt * SP * 0.2) { k = r9() < 0.5 ? 1 : -1; NE.car = { x: k > 0 ? -20 : Wa + 20, d: k, v: 35 + r9() * 25 }; }
+    if (NE.car) {
+      o = NE.car; o.x += o.d * o.v * dt * SP;
+      if (o.x < -30 || o.x > Wa + 30) NE.car = null;
+      else {
+        y = yH + (o.d > 0 ? 4 : 7); x = Math.round(o.x);
+        var fx = o.d > 0 ? x + 13 : x, bx = o.d > 0 ? x : x + 13;
+        cx.fillStyle = rgb([251, 241, 199], a * 0.12); R(o.d > 0 ? fx + 1 : fx - 14, y - 2, 14, 2);        /* headlight beam */
+        cx.fillStyle = rgb([251, 241, 199], a * 0.25); for (i = 1; i < 6; i += 2) R(fx, y + i, 1, 1);      /* and the lights in the wet */
+        cx.fillStyle = rgb([251, 73, 52], a * 0.25); for (i = 1; i < 5; i += 2) R(bx, y + i, 1, 1);
+        cx.fillStyle = rgb([12, 12, 16], Math.min(1, a * 1.3)); R(x, y - 2, 14, 2); R(x + 3, y - 4, 7, 2);
+        cx.fillStyle = rgb([251, 241, 199], a); R(fx, y - 2, 1, 1);
+        cx.fillStyle = rgb([251, 73, 52], a); R(bx, y - 2, 1, 1);
+      }
+    }
+  }
+
+  /* birds (an extra): now and then a flock flies across the sky in a loose V, with the wind; nearer flocks are bigger */
+  var BD = { fl: [], next: 0.3, first: true };
+  var BSP = [[[-1, -1], [0, 0], [1, -1]], [[-1, 0], [0, 0], [1, 0]], [[-1, 1], [0, 0], [1, 1]],
+             [[-2, -2], [-1, -1], [0, 0], [1, -1], [2, -2]], [[-2, 0], [-1, -1], [0, 0], [1, -1], [2, 0]], [[-2, 1], [-1, 0], [0, 0], [1, 0], [2, 1]]];   /* wings up, level, down; far then near */
+  function drawBirds(dt) {
+    var a = Math.min(1, B * 2.4), n, k, i, f, b, w, sp;
+    BD.next -= dt * SP;
+    if (BD.next <= 0) {
+      BD.next = 5 + r9() * 7;
+      if (BD.fl.length < 2) {
+        var d = S.wind > 0 ? 1 : S.wind < 0 ? -1 : (r9() < 0.5 ? 1 : -1), near = r9() < 0.45, cnt = 3 + r9i(near ? 5 : 8), gap = near ? 7 : 5, rank, side;
+        f = { d: d, near: near, x: BD.first ? Wa * (d > 0 ? 0.3 : 0.7) : d > 0 ? -12 : Wa + 12, y: Ha * (0.08 + r9() * 0.3), v: (near ? 20 : 12) * (1 + Math.abs(S.wind) / 100), b: [], back: (cnt >> 1) * gap + 8 };
+        for (k = 0; k < cnt; k++) { rank = (k + 1) >> 1; side = k % 2 ? 1 : -1; f.b.push({ dx: -d * rank * gap + (r9() - 0.5) * 2, dy: side * rank * (near ? 3 : 2) + (r9() - 0.5) * 2, p: r9() * 6.28 }); }
+        BD.fl.push(f); BD.first = false;
+      }
+    }
+    for (n = BD.fl.length - 1; n >= 0; n--) {
+      f = BD.fl[n]; f.x += f.d * f.v * dt * SP;
+      if ((f.d > 0 && f.x - f.back > Wa + 4) || (f.d < 0 && f.x + f.back < -4)) { BD.fl.splice(n, 1); continue; }
+      cx.fillStyle = rgb([235, 219, 178], a * (f.near ? 0.95 : 0.6));
+      for (k = 0; k < f.b.length; k++) {
+        b = f.b[k]; w = Math.sin(T * (f.near ? 7 : 9) + b.p); sp = BSP[(w > 0.3 ? 0 : w < -0.3 ? 2 : 1) + (f.near ? 3 : 0)];
+        var bx = Math.round(f.x + b.dx), by = Math.round(f.y + b.dy + Math.sin(T * 1.2 + b.p) * 0.8);
+        for (i = 0; i < sp.length; i++) R(bx + sp[i][0], by + sp[i][1], 1, 1);
+      }
+    }
+  }
+
   var SCENES = { campfire: drawCampfire, ocean: drawOcean, city: drawCity, waterfall: drawWaterfall, aquarium: drawAquarium, lanterns: drawLanterns, starfield: drawStarfield, code: drawCode, lava: drawLava };
+  SCENES.lighthouse = drawLighthouse; SCENES.peaks = drawPeaks; SCENES.jelly = drawJelly; SCENES.volcano = drawVolcano; SCENES.neon = drawNeon;
 
   function draw(dt, time) {
     B = S.bright / 100; SP = S.speed / 100; A = Math.min(1, B * 1.8); T += dt * SP;
@@ -1017,6 +1397,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     layer(S.tintExtras);
     if (S.aurora) drawAurora();
     if (S.shoot) drawShoot(dt);
+    if (S.birds) drawBirds(dt);
     layer(S.tintScene);
     if (SCENES[S.scene]) SCENES[S.scene](dt);
     layer(S.tintWeather);
@@ -1042,7 +1423,8 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   var THBG = { campfire: [[24, 18, 20], [66, 32, 14]], fire: [[40, 14, 10], [84, 30, 10]], ocean: [[46, 66, 104], [92, 120, 136]], city: [[40, 46, 92], [128, 84, 88]],
                waterfall: [[58, 112, 116], [30, 74, 84]], aquarium: [[59, 156, 161], [22, 78, 96]], lanterns: [[26, 22, 52], [70, 36, 40]], starfield: [[8, 9, 20], [18, 16, 36]],
                code: [[8, 20, 12], [12, 30, 14]], lava: [[46, 14, 34], [80, 22, 18]], rain: [[52, 66, 80], [28, 38, 48]], snow: [[58, 70, 92], [32, 40, 58]],
-               leaves: [[84, 62, 38], [40, 32, 24]], petals: [[86, 62, 84], [40, 30, 46]], sky: [[24, 32, 70], [10, 12, 24]] };
+               leaves: [[84, 62, 38], [40, 32, 24]], petals: [[86, 62, 84], [40, 30, 46]], sky: [[24, 32, 70], [10, 12, 24]],
+               lighthouse: [[20, 28, 54], [34, 62, 84]], peaks: [[16, 20, 46], [46, 54, 86]], jelly: [[10, 26, 62], [4, 10, 28]], volcano: [[30, 14, 22], [72, 26, 14]], neon: [[24, 16, 44], [12, 10, 24]] };
   var OLC = [[69, 133, 136], [40, 110, 125], [7, 102, 120]], HEAT = [34, 29, 22, 13];
   function themeArt(ax, aw, ah, kind, o, v) {
     var th = S.scene !== 'none' ? S.scene : THEME[S.kind] || 'sky', bg = THBG[S.scene === 'none' && S.kind === 'petals' ? 'petals' : th], sd = o.seed, t = o.ts, wx = kind === 'wind' ? o.wx : 0;
@@ -1129,6 +1511,52 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
           if (lv !== cur) { if (cur) D(cur === 1 ? [204, 36, 29] : cur === 2 ? [254, 128, 25] : [250, 189, 47], 0.9, run, y, x - run, 2); cur = lv; run = x; }
         }
       }
+    } else if (th === 'lighthouse') {                              /* the tower on its rock, the beam going round, the sea */
+      var lb = ah - 6, lt = lb - 8, lx = Math.round(aw * 0.8), lc = Math.cos(t * 0.7), ld = lc < 0 ? -1 : 1, ll = Math.abs(lc) * aw * 0.85;
+      for (q = 2; q < ll; q += 2) { e = Math.floor(q * 0.05); D([251, 241, 199], 0.45 * (1 - q / ll), lx + ld * q - (ld < 0 ? 2 : 0), lt - 2 - e, 2, 1 + 2 * e); }
+      for (x = 0; x < aw; x++) { e = Math.sin(x * 0.2 - t * 1.3 - wx * 2); y = Math.round(ah - 4 + e * (0.3 + d * 1.2)); D([40, 92, 112], 0.9, x, y, 1, ah - y); D(e > 0.75 ? [235, 219, 178] : [131, 165, 152], 0.85, x, y); }
+      D([46, 44, 44], 1, lx - 4, lb + 1, 9, 2);
+      for (y = 0; y < 9; y++) D(Math.floor(y / 2) % 2 ? [235, 219, 178] : [204, 36, 29], 1, lx - 1, lb - y, 3, 1);
+      D([250, 189, 47], 1, lx - 1, lt - 2, 3, 2); D([157, 0, 6], 1, lx - 1, lt - 3, 3, 1);
+    } else if (th === 'peaks') {                                   /* snowy ranges, the moon rising behind them, clouds drifting by */
+      var pmx = Math.round(aw * 0.58), pmy = Math.round(ah * 0.95 - ((t * 0.035 + sd[0][0]) % 1) * (ah + 8)), pf = [], pn = [];
+      for (x = 0; x < aw; x++) {
+        pf[x] = Math.round(ah * (0.66 - 0.5 * (tri(x / aw * 2.2 + sd[1][0]) * 0.72 + tri(x / aw * 5.3 + sd[1][1]) * 0.28)));
+        pn[x] = Math.round(ah * (0.92 - 0.3 * (tri(x / aw * 3.4 + sd[2][0]) * 0.7 + tri(x / aw * 8.1 + sd[2][1]) * 0.3)));
+      }
+      for (x = -3; x <= 3; x++) { q = pmx + x; if (q < 0 || q >= aw) continue; e = Math.floor(Math.sqrt(9 - x * x) + 0.5); y = Math.min(pmy + e, pf[q] - 1); if (y >= pmy - e) D([235, 219, 178], 1, q, pmy - e, 1, y - pmy + e + 1); }
+      for (x = 0; x < aw; x++) { D([92, 100, 130], 1, x, pf[x], 1, ah - pf[x]); if (pf[x] < ah * 0.42) D(x + 1 >= aw || pf[x + 1] >= pf[x] ? [235, 219, 178] : [150, 158, 180], 1, x, pf[x], 1, pf[x] < ah * 0.3 ? 2 : 1); }
+      for (n = 0; n < 2 + d * 4; n++) { s = sd[n + 3]; D([189, 174, 147], 0.55, wrap(s[0] * aw + t * (1.5 + s[2] * 2) + wx * 14), Math.round(ah * (0.3 + s[1] * 0.25)), 5 + Math.round(s[2] * 6), 1); }
+      for (x = 0; x < aw; x++) { D([40, 44, 58], 1, x, pn[x], 1, ah - pn[x]); if (pn[x] < ah * 0.7) D([150, 158, 180], 1, x, pn[x]); }
+    } else if (th === 'jelly') {                                   /* jellyfish pulsing up through the dark */
+      for (n = 0; n < 2 + d * 5; n++) {
+        s = sd[n]; var jc = JCOL[n % JCOL.length], jp = Math.round(Math.pow(Math.max(0, Math.sin(t * (2 + s[2]) + n * 2)), 2)), jw = 2 + (s[2] > 0.5 ? 1 : 0);
+        var jx = Math.round(wrap(s[0] * aw + Math.sin(t * 0.4 + n) * 3 + wx * 10)), jy = Math.round(ah + 3 - ((t * (1.2 + s[1] * 1.6) + s[1] * (ah + 12)) % (ah + 12)));
+        D(jc, 0.14, jx - jw - 2, jy - 2, jw * 2 + 5, 7);
+        D(jc, 0.85, jx - jw + 1, jy, jw * 2 - 1, 1); D(jc, 0.9, jx - jw + jp, jy + 1, (jw - jp) * 2 + 1, 1);
+        for (e = 0; e < 3; e++) D(jc, 0.5, jx - 1 + e + Math.round(Math.sin(t * 2 + e + n) * 0.6), jy + 2, 1, 2 + 2 * (1 - jp));
+      }
+    } else if (th === 'volcano') {                                 /* the cone, its glow and lava, smoke leaning with the wind */
+      var vx = Math.round(aw * 0.62), vt = Math.round(ah * 0.36), vw = aw * 0.32;
+      for (n = 0; n < 6; n++) { q = (t * 0.22 + n / 6) % 1; e = 2 + Math.round(q * 5); D([102, 92, 84], 0.55 * (1 - q), vx - (e >> 1) + q * (4 + lean * 26) + Math.sin(t + n) * 0.8, vt - 2 - q * (vt + 4), e, 2); }
+      D([254, 128, 25], 0.22 + 0.12 * Math.sin(t * 2.3), vx - 4, vt - 3, 9, 3);
+      for (x = 0; x < aw; x++) { e = Math.abs(x - vx) - 2; y = e <= 0 ? vt + (e < -1 ? 1 : 0) : Math.round(vt + (ah - 1 - vt) * Math.pow(Math.min(1, e / vw), 0.7)); D([20, 12, 14], 1, x, y, 1, ah - y); if (y < ah - 2) D([168, 80, 44], 1, x, y); }
+      for (y = vt + 1; y < ah; y++) { q = Math.pow((y - vt) / (ah - vt), 1.43) * vw; e = PAL[22 + Math.round(10 * (0.5 + 0.5 * Math.sin((y - vt) * 0.8 - t * 4)))]; D(e, 1, vx + 1 + Math.round(q * 0.4), y); D(e, 1, vx - 2 - Math.round(q * 0.6), y); }
+      for (n = 0; n < 3 + d * 12; n++) { s = sd[n % 16]; q = (t * (0.7 + s[2] * 0.6) + s[1]) % 1; D(PAL[Math.round(34 - q * 18)], 1 - q * 0.6, vx + (s[0] - 0.5) * 16 * q + lean * q * 8, vt - 1 - (3 + s[2] * 7) * 4 * q * (1 - q)); }
+    } else if (th === 'neon') {                                    /* dark blocks, neon signs that flicker, their colours in the wet street */
+      var hz = ah - 6;
+      for (x = -1, n = 0; x < aw; n++) {
+        var nw = 7 + Math.floor(hash(n * 1.9 + sd[0][0] * 40) * 8), nh = 5 + Math.floor(hash(n * 2.7 + 3) * (hz - 6));
+        D([22, 22, 32], 1, x, hz - nh, nw, nh);
+        if (n % 2 === 0 && nh > 7) {
+          var nc = NCOL[n % NCOL.length], no = hash(n * 13 + Math.floor(t * 2.5)) > 0.1 ? 1 : 0.25, ny = hz - nh + 2;
+          D(nc, 0.15 * no, x + 1, ny - 1, nw - 2, 4); D(nc, no, x + 2, ny, nw - 4, 2);
+          D(nc, 0.35 * no, x + 2 + Math.round(Math.sin(t * 3 + n) * 0.7), hz + 1 + Math.round((hz - ny) * 0.3), nw - 4, 1);
+        }
+        x += nw + 1;
+      }
+      D([70, 66, 84], 1, 0, hz, aw, 1);
+      for (n = 0; n < 2 + d * 8; n++) { s = sd[n]; q = (t * (1 + s[2]) + s[1]) % 1; e = 1 + Math.round(q * 4); D([131, 165, 152], 0.7 * (1 - q), s[0] * aw - (e >> 1), hz + 2 + Math.round(s[2] * 3), e, 1); }
     } else if (th === 'rain') {
       for (n = 0; n < 6 + d * 50; n++) { q = 0.5 + hash(n + 3) * 0.5; y = ((hash(n * 1.7) + t * 1.3 * q) % 1) * (ah + 4) - 2; x = wrap(hash(n * 2.3 + 5) * aw + lean * y * 0.9); for (e = 0; e < 3; e++) D([131, 165, 152], 0.4 + q * 0.6, x - lean * e * 0.9, y - e); }
     } else if (th === 'snow') {
@@ -1149,6 +1577,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     var night = kind === 'fog' || kind === 'fireflies' || kind === 'aurora' || kind === 'shoot';
     var top = [59, 156, 161], deep = [22, 78, 96];
     if (night) { top = [30, 42, 74]; deep = [12, 16, 30]; }
+    if (kind === 'birds') { top = [44, 52, 100]; deep = [210, 124, 86]; }
     if (kind === 'hour') {
       var h = v * 24, df = clamp((h - 5.25) / 1.5) * clamp((18.75 - h) / 1.5), dk = Math.max(0, 1 - Math.min(Math.abs(h - 6), Math.abs(h - 18)) / 1.5);
       top = mix(mix([24, 32, 70], [110, 175, 195], df), [254, 128, 25], dk * 0.8); deep = mix(top, [10, 12, 24], 0.6);
@@ -1181,6 +1610,12 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       for (x = 0; x < aw; x++) {
         var w = Math.sin(x * 0.3 + t * 0.9) + Math.sin(x * 0.11 - t * 0.5), it = clamp(0.5 + w * 0.3), seg = Math.max(1, Math.round((ah - 4) * (0.2 + 0.2 * it)));
         for (k = 0; k < 3; k++) dot(ax, AUR[k + 1], it * (0.25 + k * 0.25), x, 2 + k * seg, 1, seg);
+      }
+    } else if (kind === 'birds') {
+      var fb = ((t * 14) % (aw + 30)) - 12;
+      for (n = 0; n < 5; n++) {
+        var rk = (n + 1) >> 1, bx2 = Math.round(fb - rk * 5), by2 = Math.round(ah * 0.42 + (n % 2 ? 1 : -1) * rk * 2 + Math.sin(t * 1.5 + n) * 0.6), up = Math.sin(t * 9 + n * 1.3) > 0 ? -1 : 0;
+        dot(ax, [251, 241, 199], 0.95, bx2, by2, 1, 1); dot(ax, [251, 241, 199], 0.95, bx2 - 1, by2 + up, 1, 1); dot(ax, [251, 241, 199], 0.95, bx2 + 1, by2 + up, 1, 1);
       }
     } else if (kind === 'shoot') {
       for (n = 0; n < 6; n++) { s = sd[n]; dot(ax, [251, 241, 199], 0.4 + 0.4 * Math.sin(t * 2 + n), s[0] * aw, 1 + s[1] * (ah - 3)); }
@@ -1269,7 +1704,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     if (real) hourEl.value = Math.round(hourNow() * 4) / 4;
     hourOut.textContent = hourText(real ? hourNow() : S.hour) + (real ? ' (now)' : '');
   }
-  var EXTRAS = ['fog', 'fireflies', 'aurora', 'shoot'], LAYERS = [['scene', 'tintScene'], ['weather', 'tintWeather'], ['extras', 'tintExtras']];
+  var EXTRAS = ['fog', 'fireflies', 'aurora', 'shoot', 'birds'], LAYERS = [['scene', 'tintScene'], ['weather', 'tintWeather'], ['extras', 'tintExtras']];
   function extrasNow() { return EXTRAS.filter(function (k) { return S[k]; }); }
   function layersNow() { return LAYERS.filter(function (l) { return S[l[1]]; }).map(function (l) { return l[0]; }); }
   function rsecs() { return Math.round(120 * Math.pow(5 / 120, S.rspeed / 100)); }          /* rainbow: seconds for one full loop of colours */
@@ -1357,6 +1792,9 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   ((TW && TW.presets && TW.presets.presets) || []).forEach(function (p) {
     PRESETS.push([p.name, p.weather, p.extras || [], p.scene, p.sky, p.amount, p.speed, p.brightness, p.wind, tintOf(p)]);
   });
+  /* the first card has nothing on: a clean start for a look of your own, and Apply with it clears the terminal. It is made here and not
+     kept in presets.json, whose first entry is the look a fresh install starts with */
+  PRESETS.unshift(['None', 'off', [], 'none', 'off', 220, 100, 35, 15, null]);
   function fire(el, type) { el.dispatchEvent(new Event(type, { bubbles: true })); }
   function pick(name, value) { var el = document.querySelector('input[name=' + name + '][value="' + value + '"]'); if (el) { el.checked = true; fire(el, 'change'); } }
   function setCheck(value, on) { var el = document.querySelector('input[type=checkbox][value=' + value + ']'); if (el && el.checked !== on) { el.checked = on; fire(el, 'change'); } }
@@ -1374,7 +1812,8 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
 
   /* preset cards: each mix is drawn small for a second or so, and the card plays those frames while it is picked or pointed at */
   function strips(list) {
-    var keep = {}, k, kT = T, mainCx = cx, tmp = document.createElement('canvas');
+    var keep = {}, k, kT = T, mainCx = cx, tmp = document.createElement('canvas'), kBD = BD;
+    BD = { fl: [], next: 0.3, first: true };          /* the cards get a flock of their own; the big picture keeps its birds */
     for (k in S) keep[k] = S[k];
     tmp.width = TWD; tmp.height = THT; tintable(tmp.getContext('2d'));
     S.clock = 'real';
@@ -1392,7 +1831,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       m.strip = strip;
     });
     for (k in keep) S[k] = keep[k];
-    T = kT; cx = mainCx; size();
+    T = kT; cx = mainCx; BD = kBD; size();
   }
   strips(PRESETS);
   /* the main colour of a preset's own picture (strong colours count most); its card lights up in it when picked */

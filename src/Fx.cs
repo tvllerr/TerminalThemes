@@ -6,7 +6,7 @@ using System.Collections.Generic;
 public sealed class Settings
 {
     public string weather = "off", scene = "none", sky = "off";
-    public bool fog, fireflies, aurora, shoot;
+    public bool fog, fireflies, aurora, shoot, birds;
     public double amount = 220, speed = 100, bright = 35, wind = 15;
     public bool clockReal = true;
     public double hour = 12;
@@ -14,7 +14,7 @@ public sealed class Settings
     public bool tintScene, tintWeather, tintExtras, rainbow;     /* recolouring: which layers, and whether the colour cycles */
     public double tintHue = 200, rainbowSpeed = 30;              /* hue 0-359; seconds for one full loop of colours */
 
-    public bool Animated { get { return weather != "off" || scene != "none" || sky != "off" || fog || fireflies || aurora || shoot; } }
+    public bool Animated { get { return weather != "off" || scene != "none" || sky != "off" || fog || fireflies || aurora || shoot || birds; } }
 }
 
 public sealed class Fx
@@ -783,6 +783,475 @@ public sealed class Fx
         }
     }
 
+    /* ---------- session 9: five new scenes and the birds extra ----------
+       Each keeps its own state, lays itself out again when the size changes and draws plain blocks. They run only when their own value
+       is picked, and they take their random numbers from R9() (the page's r9()), so the older effects see exactly the same Rnd() numbers as before. */
+
+    uint r9s = 20261110;
+    double R9()                                      /* mulberry32 */
+    {
+        unchecked
+        {
+            r9s += 0x6D2B79F5u;
+            uint t = (r9s ^ (r9s >> 15)) * (1u | r9s);
+            t = (t + (t ^ (t >> 7)) * (61u | t)) ^ t;
+            return (t ^ (t >> 14)) / 4294967296.0;
+        }
+    }
+    int R9i(int n) { return (int)Math.Floor(R9() * n); }
+    static double Tri(double u) { u -= Math.Floor(u); return 1 - Math.Abs(2 * u - 1); }      /* a sharp up-and-down wave, 0..1 */
+    List<Pt> PT9 = new List<Pt>();                   /* spare points: spawning lava, smoke and ripples allocates nothing once warm */
+    Pt Get9() { int n = PT9.Count; if (n == 0) return new Pt(); Pt p = PT9[n - 1]; PT9.RemoveAt(n - 1); return p; }
+
+    /* lighthouse: a striped tower on a rock at the right; its beam sweeps round over a dark sea */
+    int lhW = -1, lhH = -1; int[] LH_y1 = new int[1], LH_y2 = new int[1]; bool[] LH_fo = new bool[1]; List<Pt> LH_gl = new List<Pt>();
+    void LhInit()
+    {
+        lhW = W; lhH = H; LH_y1 = new int[W]; LH_y2 = new int[W]; LH_fo = new bool[W]; LH_gl.Clear();
+        for (int n = 0; n < 22; n++) { Pt g = new Pt(); g.x = R9(); g.y = R9(); g.p = R9() * 6.28; LH_gl.Add(g); }
+    }
+    void DrawLighthouse(double dt)
+    {
+        if (lhW != W || lhH != H) LhInit();
+        double a = Math.Min(1, B * 2.2); int sea = Rd(H * 0.74), near = Rd(H * 0.86), th = Math.Max(14, Rd(H * 0.4));
+        int tx = Rd(W * 0.8), bw = Math.Max(5, Rd(th * 0.17)), tw = Math.Max(3, bw - 2), bas = sea - 3, top = bas - th + 1, ly = top - 3;
+        double ang = T * 0.7, cs = Math.Cos(ang), L = W * 0.95 * Math.Abs(cs), bb = Math.Sin(ang) > 0 ? 1 : 0.5; int dir = cs < 0 ? -1 : 1;
+        double flash = Math.Sin(ang) > 0 ? Math.Pow(1 - Math.Abs(cs), 8) : 0, e; int n, k, x, y, w, hh;
+        for (k = 2; k < L; k += 2)                   /* the beam: wider and fainter further out, brighter while it swings towards us */
+        {
+            hh = 1 + (int)Math.Floor(k * 0.06); x = tx + dir * k - (dir < 0 ? 2 : 0); y = ly + Rd(k * 0.03);
+            Col(250, 214, 130, a * 0.15 * bb * (1 - k / L)); Rect(x, y - hh, 2, hh * 2 + 1);
+            if (hh > 1) { Col(251, 241, 199, a * 0.16 * bb * (1 - k / L)); Rect(x, y - 1, 2, 3); }
+        }
+        if (flash > 0.02)                            /* it looks straight at us: the lamp flares */
+        {
+            w = 3 + Rd(flash * 9); Col(251, 241, 199, a * 0.2 * flash);
+            Rect(tx - w, ly - w, w * 2 + 1, w * 2 + 1); Rect(tx - (w >> 1), ly - (w >> 1), (w >> 1) * 2 + 1, (w >> 1) * 2 + 1);
+        }
+        for (x = 0; x < W; x++)
+        {
+            LH_y1[x] = Rd(sea + Math.Sin(x * 0.07 + T * 0.8) * 0.7 + Math.Sin(x * 0.21 - T * 1.3) * 0.5);
+            e = Math.Sin(x * 0.045 - T * 1.1); LH_fo[x] = e > 0.8;
+            LH_y2[x] = Rd(near + e * 1.5 + Math.Sin(x * 0.13 + T * 1.7) * 0.7);
+        }
+        Col(40, 92, 112, a * 0.6); for (x = 0; x < W; x++) Rect(x, LH_y1[x], 1, Math.Max(0, LH_y2[x] - LH_y1[x]));
+        Col(131, 165, 152, a * 0.7); for (x = 0; x < W; x++) Rect(x, LH_y1[x], 1, 1);
+        Col(251, 241, 199, a * 0.8 * bb);            /* glints where the beam falls on the water */
+        for (n = 0; n < LH_gl.Count; n++)
+        {
+            Pt gp = LH_gl[n]; double gx = gp.x * W, off = (gx - tx) * dir;
+            if (off > 4 && off < L && Math.Sin(T * 3 + gp.p) > 0.2) R(gx, sea + 2 + gp.y * (near - sea - 2), 2, 1);
+        }
+        Col(46, 44, 44, Math.Min(1, a * 1.3));       /* the rock */
+        for (k = 0; k < near - bas + 2; k++) { w = bw + 2 + Rd(k * 1.6); Rect(tx - w, bas + k, w * 2 + 1, 1); }
+        Col(80, 73, 69, a); Rect(tx - bw - 2, bas, 3, 1); Rect(tx - bw - 5, bas + 2, 3, 1);
+        int band = Math.Max(3, Rd(th / 6.0));
+        for (k = 0; k < th; k++)                     /* the tower, in red and white bands */
+        {
+            w = Rd(bw - (bw - tw) * k / (double)th); x = tx - (w >> 1); y = bas - k;
+            if ((k / band) % 2 != 0) Col(235, 219, 178, a); else Col(204, 36, 29, a); Rect(x, y, w, 1);
+            Col(29, 32, 33, a * 0.35); Rect(x + w - 1, y, 1, 1);
+        }
+        Col(29, 32, 33, a); Rect(tx - 1, bas - 2, 2, 3);
+        x = tx - (tw >> 1);
+        Col(60, 56, 54, a); Rect(x - 1, top - 1, tw + 2, 1);                       /* the gallery */
+        Col(250, 189, 47, a * (0.75 + 0.25 * flash)); Rect(x, top - 4, tw, 3);     /* the lamp room */
+        Col(251, 241, 199, a); Rect(tx, ly, 1, 1);
+        Col(157, 0, 6, a); Rect(x, top - 5, tw, 1); Rect(x + 1, top - 6, Math.Max(1, tw - 2), 1);
+        Col(7, 80, 104, a * 0.75); for (x = 0; x < W; x++) Rect(x, LH_y2[x], 1, H - LH_y2[x] + 1);
+        Col(235, 219, 178, a * 0.85); for (x = 0; x < W; x++) if (LH_fo[x]) Rect(x, LH_y2[x], 1, 1);
+        Col(131, 165, 152, a * 0.6); for (x = 0; x < W; x++) if (!LH_fo[x]) Rect(x, LH_y2[x], 1, 1);
+        Col(251, 241, 199, a);                       /* spray where the waves hit the rock */
+        for (k = 0; k < 6; k++) { e = Math.Sin(T * 2.4 + k * 1.9); if (e > 0.5) Rect(tx - bw - 6 + k * Rd((bw + 6) / 3.0), near - 1 - Rd((e - 0.5) * 6), 1, 1); }
+    }
+
+    /* peaks: three ranges of snowy mountains, a big moon rising slowly from behind them, thin clouds drifting past */
+    static readonly double[][] PKSPEC = { new[] { 0.64, 0.36, 2.1 }, new[] { 0.76, 0.27, 3.3 }, new[] { 0.91, 0.1, 6.5 } };   /* valley line and peak height (parts of the height), peaks across */
+    int pkW = -1, pkH = -1; int[][] PK_y = new int[3][], PK_sn = new int[2][]; bool[][] PK_lit = new bool[2][]; List<Pt> PK_cl = new List<Pt>(); List<int[]> PK_tr = new List<int[]>();
+    void PkInit()
+    {
+        pkW = W; pkH = H; PK_cl.Clear(); PK_tr.Clear();
+        int l, x, y, dep; double p1, p2, p3, u, h, line;
+        for (l = 0; l < 3; l++)
+        {
+            PK_y[l] = new int[W]; if (l < 2) { PK_sn[l] = new int[W]; PK_lit[l] = new bool[W]; }
+            p1 = R9(); p2 = R9(); p3 = R9();
+            for (x = 0; x < W; x++)
+            {
+                u = x / (double)W * PKSPEC[l][2];
+                h = Tri(u + p1) * 0.62 + Tri(u * 2.3 + p2) * 0.26 + Tri(u * 5.9 + p3) * 0.12;
+                PK_y[l][x] = Rd(H * (PKSPEC[l][0] - PKSPEC[l][1] * h));
+            }
+            if (l < 2)
+            {
+                line = H * (PKSPEC[l][0] - PKSPEC[l][1] * 0.52);
+                for (x = 0; x < W; x++)
+                {
+                    y = PK_y[l][x]; dep = y < line ? Rd(Math.Min(line - y, 1.5 + (line - y) * 0.45) + (Math.Sin(x * 0.7 + l * 3) + 1) * 0.8) : 0;
+                    PK_sn[l][x] = dep; PK_lit[l][x] = PK_y[l][Math.Min(W - 1, x + 3)] >= PK_y[l][Math.Max(0, x - 3)];     /* slopes going down to the right face the moon */
+                }
+            }
+        }
+        for (x = 2; x < W - 2; x += 3) if (R9() < 0.4) PK_tr.Add(new[] { x, 3 + R9i(Math.Max(2, Rd(H * 0.04))) });
+        for (l = 0; l < 4; l++) { Pt c = new Pt(); c.x = R9() * 1.3 - 0.15; c.y = 0.3 + R9() * 0.26; c.l = Math.Max(9, Rd((14 + R9i(18)) * Math.Min(1, W / 250.0))); c.s = 0.5 + R9(); PK_cl.Add(c); }
+    }
+    void DrawPeaks(double dt)
+    {
+        if (pkW != W || pkH != H) PkInit();
+        double a = Math.Min(1, B * 2.6); int l, x, y, n, k, rr, half, y0, y1, col; int[] far = PK_y[0];
+        /* the moon, column by column, cut off where the far range stands in front of it (so it hides even when see-through) */
+        double ph = ((T + 50) % 170) / 170; int mr = Math.Max(4, Rd(H * 0.085)), mx = Rd(W * (0.55 + ph * 0.12)), my = Rd(H * 0.72 - ph * (H * 0.72 + mr * 2));
+        for (k = 2; k >= 0; k--)
+        {
+            rr = mr + k * 3; if (k != 0) Col(213, 196, 161, a * 0.07); else Col(235, 219, 178, a);
+            for (x = -rr; x <= rr; x++)
+            {
+                col = mx + x; if (col < 0 || col >= W) continue;
+                half = (int)Math.Floor(Math.Sqrt(rr * rr - x * x) + 0.5); y0 = my - half; y1 = Math.Min(my + half, far[col] - 1);
+                if (y1 >= y0) Rect(col, y0, 1, y1 - y0 + 1);
+            }
+        }
+        Col(189, 174, 147, a);
+        x = mx - (mr >> 1); if (x >= 0 && x < W && my < far[x] - 1) Rect(x, my - 1, 2, 2);
+        x = mx + 1; if (x >= 0 && x < W && my + (mr >> 1) < far[x] - 1) Rect(x, my + (mr >> 1) - 1, 2, 1);
+        for (l = 0; l < 3; l++)
+        {
+            int[] ys = PK_y[l];
+            if (l == 0) Col(92, 100, 130, a); else if (l == 1) Col(58, 64, 90, a); else Col(28, 31, 40, a);
+            for (x = 0; x < W; x++) Rect(x, ys[x], 1, H - ys[x] + 1);
+            if (l < 2)
+            {
+                int[] sn = PK_sn[l]; bool[] lit = PK_lit[l];
+                Col(235, 219, 178, a); for (x = 0; x < W; x++) if (sn[x] != 0 && lit[x]) Rect(x, ys[x], 1, sn[x]);
+                Col(150, 158, 180, a); for (x = 0; x < W; x++) if (sn[x] != 0 && !lit[x]) Rect(x, ys[x], 1, sn[x]);
+            }
+            if (l == 0)                              /* thin clouds between the far range and the middle one */
+            {
+                Col(189, 174, 147, a * 0.3);
+                for (n = 0; n < PK_cl.Count; n++)
+                {
+                    Pt c = PK_cl[n]; c.x += dt * SP * (0.006 + S.wind / 100 * 0.04) * c.s;
+                    if (c.x > 1.15) c.x -= 1.3; else if (c.x < -0.15) c.x += 1.3;
+                    x = Rd(c.x * W); y = Rd(c.y * H);
+                    Rect(x + 3, y - 1, c.l - 7, 1); Rect(x, y, c.l, 1); Rect(x + 2, y + 1, c.l - 5, 1);
+                }
+            }
+        }
+        Col(28, 31, 40, a);                          /* pines on the near hills */
+        for (n = 0; n < PK_tr.Count; n++) { int[] tr = PK_tr[n]; int ty = PK_y[2][tr[0]] - tr[1] - 1; for (k = 0; k <= tr[1]; k++) Rect(tr[0] - (k >> 1), ty + k, (k >> 1) * 2 + 1, 1); }
+    }
+
+    /* jellyfish: a deep sea with faint light from above, sinking specks, and jellyfish that pulse their way up */
+    static readonly double[][] JCOL = { C(234, 140, 190), C(180, 130, 240), C(110, 200, 225), C(150, 220, 160) };
+    static readonly double[][] JLITE = MakeJLite();
+    static double[][] MakeJLite()                    /* mix(col, [251, 241, 199], 0.5), rounded the way the page's rgb() rounds it */
+    {
+        var l = new double[JCOL.Length][];
+        for (int i = 0; i < JCOL.Length; i++) { double[] m = Mix(JCOL[i], C(251, 241, 199), 0.5); l[i] = C(Rd(m[0]), Rd(m[1]), Rd(m[2])); }
+        return l;
+    }
+    List<Pt> JL, JSN = new List<Pt>();
+    void JlInit()
+    {
+        JL = new List<Pt>(); JSN.Clear(); int n;
+        for (n = 0; n < 8; n++) { Pt j = new Pt(); j.x = R9(); j.y = R9() * 1.2; j.z = R9(); j.p = R9() * 6.28; j.s = 0.75 + R9() * 0.5; j.c = n % JCOL.Length; JL.Add(j); }
+        JL.Sort(delegate(Pt m, Pt q) { return m.z.CompareTo(q.z); });
+        for (n = 0; n < 46; n++) { Pt s = new Pt(); s.x = R9(); s.y = R9(); s.v = 0.012 + R9() * 0.02; s.p = R9() * 6.28; JSN.Add(s); }
+    }
+    void DrawJelly(double dt)
+    {
+        if (JL == null) JlInit();
+        double a = Math.Min(1, B * 2.4), x, sz = Math.Max(0.6, Math.Min(1.6, H / 80.0)); int n, k, i, y;
+        Col(6, 26, 62, B * 0.5); Rect(0, 0, W, H);
+        for (k = 0; k < 3; k++)                      /* three shafts of light, fainter further down */
+        {
+            x = W * (0.12 + k * 0.31) + Math.Sin(T * 0.13 + k * 2.1) * W * 0.04;
+            for (i = 0; i < 4; i++)
+            {
+                Col(131, 190, 200, a * 0.05 * (1 - i / 4.0));
+                for (y = Rd(i * H * 0.18); y < Rd((i + 1) * H * 0.18); y += 2) R(x + y * 0.3, y, 5 + Rd(y * 0.05), 2);
+            }
+        }
+        Col(189, 214, 198, a * 0.4);
+        for (n = 0; n < JSN.Count; n++) { Pt s = JSN[n]; s.y += s.v * dt * SP; if (s.y > 1.02) { s.y = -0.02; s.x = R9(); } R(s.x * W + Math.Sin(T * 0.5 + s.p) * 2, s.y * H, 1, 1); }
+        for (n = 0; n < JL.Count; n++)
+        {
+            Pt j = JL[n]; double[] col = JCOL[j.c], lite = JLITE[j.c]; int bw = Rd((2.5 + j.z * 4.5) * sz); double al = a * (0.5 + 0.5 * j.z);
+            j.p += dt * SP * j.s * 2.2;
+            double pu = Math.Pow(Math.Max(0, Math.Sin(j.p)), 2);                   /* 1 = the bell squeezed: that pushes it up */
+            j.y -= dt * SP * (0.004 + pu * 0.045) * (0.6 + j.z * 0.7);
+            j.x += dt * SP * (Math.Sin(j.p * 0.13 + n) * 0.004 + S.wind / 6000);
+            if (j.y < -0.3) { j.y = 1.1; j.x = R9(); }
+            if (j.x > 1.1) j.x -= 1.2; else if (j.x < -0.1) j.x += 1.2;
+            int X = Rd(j.x * W), Y = Rd(j.y * H), hw = Math.Max(2, Rd(bw * (1 - 0.3 * pu))), bh = Math.Max(2, Rd(bw * (0.85 + 0.35 * pu))), tl = Rd(bw * 2 + 2 + 3 * (1 - pu));
+            Col(col, al * (0.05 + 0.07 * pu)); Rect(X - hw - 3, Y - 3, hw * 2 + 7, bh + 6 + (tl >> 1));
+            Col(col, al * 0.45);
+            int nt = hw > 3 ? 4 : 3;
+            for (k = 0; k < nt; k++)                 /* the tentacles trail and wave */
+            {
+                int tx = X - hw + 1 + Rd(k * (hw * 2 - 2) / (double)(nt - 1));
+                for (i = 0; i < tl; i++) if (i < tl * 0.6 || i % 2 == 0) R(tx + Math.Sin(T * 2 + k * 1.4 + i * 0.4 + j.p * 0.5) * i * 0.13, Y + bh + i, 1, 1);
+            }
+            Col(lite, al * 0.5);                     /* the frilly arms in the middle */
+            for (i = 0; i < tl * 0.7; i++) R(X - 1 + Math.Sin(T * 1.6 + i * 0.5 + n) * 0.8, Y + bh + i, 2, 1);
+            Col(col, al * 0.9);                      /* the bell, round on top */
+            for (i = 0; i < bh; i++) { double tt = (bh - i) / (double)bh; int w2 = Math.Max(1, Rd(hw * Math.Sqrt(1 - tt * tt * 0.8))); Rect(X - w2, Y + i, w2 * 2 + 1, 1); }
+            Col(lite, al * (0.65 + 0.35 * pu)); Rect(X - hw, Y + bh - 1, hw * 2 + 1, 1); Rect(X - 1, Y + 1, 2, 1);
+        }
+    }
+
+    /* volcano: a dark cone on the right, glowing at the top, lava running down, bursts of lava, smoke and falling ash */
+    int voW = -1, voH = -1, VO_vx, VO_pk, VO_cw; int[] VO_top = new int[1]; int[][] VO_rx = new int[3][], VO_ry = new int[3][]; double[] VO_rph = new double[3];
+    List<Pt> VO_fx = new List<Pt>(), VO_sm = new List<Pt>(), VO_ash = new List<Pt>(); double VO_next = 1.5, VO_boom, VO_smT;
+    void VoInit()
+    {
+        voW = W; voH = H; PT9.AddRange(VO_fx); PT9.AddRange(VO_sm); VO_fx.Clear(); VO_sm.Clear(); VO_ash.Clear(); VO_next = 1.5; VO_boom = 0; VO_smT = 0;
+        int vx = Rd(W * 0.68), pk = Rd(H * 0.46), cw = Math.Max(3, Rd(W * 0.03)), gr = Rd(H * 0.93), x, y, r, k, i; double half = W * 0.34, d, yy, q;
+        VO_vx = vx; VO_pk = pk; VO_cw = cw; VO_top = new int[W];
+        for (x = 0; x < W; x++)
+        {
+            d = Math.Abs(x - vx) - cw;
+            yy = d <= 0 ? pk + (d < -1 ? 2 : 0) : pk + (gr - pk) * Math.Pow(Math.Min(1, d / half), 0.7) + (R9() - 0.5) * 1.4;
+            VO_top[x] = Rd(yy);
+        }
+        for (r = 0; r < 3; r++)                      /* lava runs down the face from the rim, staying inside the slope */
+        {
+            int side = r % 2 != 0 ? 1 : -1; double fr = 0.25 + r * 0.22, wob = R9() * 6;
+            int cnt = Math.Max(0, gr - (pk + 1)); VO_rx[r] = new int[cnt]; VO_ry[r] = new int[cnt];
+            for (y = pk + 1, i = 0; y < gr; y++, i++) { q = (y - pk) / (double)(gr - pk); VO_rx[r][i] = Rd(vx + side * (cw + half * Math.Pow(q, 1 / 0.7) * fr + Math.Sin(y * 0.35 + wob) * 1.2)); VO_ry[r][i] = y; }
+            VO_rph[r] = R9() * 6;
+        }
+        for (k = 0; k < 40; k++) { Pt o = new Pt(); o.x = R9(); o.y = R9(); o.v = 0.02 + R9() * 0.03; o.p = R9() * 6.28; o.br = R9() < 0.15; VO_ash.Add(o); }
+    }
+    void DrawVolcano(double dt)
+    {
+        if (voW != W || voH != H) VoInit();
+        double a = Math.Min(1, B * 2.2), f, m; int vx = VO_vx, pk = VO_pk, cw = VO_cw, n, k, i, x, r; Pt o;
+        VO_boom = Math.Max(0, VO_boom - dt * SP * 0.8); VO_next -= dt * SP;
+        double spawn = dt * SP * 9;
+        if (VO_next <= 0) { VO_next = 3 + R9() * 5; VO_boom = 1; spawn += 28; }
+        VO_smT += dt * SP;                           /* smoke: puffs rise out of the crater, grow, and lean with the wind */
+        if (VO_smT > 0.45 && VO_sm.Count < 22) { VO_smT = 0; o = Get9(); o.x = vx + (R9() - 0.5) * cw; o.y = pk - 2; o.t = 0; o.life = 6 + R9() * 4; VO_sm.Add(o); }
+        for (n = VO_sm.Count - 1; n >= 0; n--)
+        {
+            o = VO_sm[n]; o.t += dt * SP;
+            if (o.t > o.life) { VO_sm.RemoveAt(n); PT9.Add(o); continue; }
+            f = o.t / o.life; o.y -= dt * SP * (7 - f * 4); o.x += dt * SP * (1.5 + S.wind * 0.3 * f);
+            r = Rd(2 + f * 8); m = Math.Min(1, f * 3);
+            Col(Rd(150 + (102 - 150) * m), Rd(60 + (92 - 60) * m), Rd(30 + (84 - 30) * m), a * 0.22 * (1 - f));
+            R(o.x - r, o.y - (r >> 1), r * 2, r); R(o.x - (r >> 1), o.y - r, r, r * 2);
+        }
+        double pul = 0.7 + 0.3 * Math.Sin(T * 2.3) + VO_boom * 0.8; int gh = cw + 10;   /* the glow over the crater: two soft domes */
+        for (k = 0; k < 2; k++)
+        {
+            Col(254, 128, 25, a * (k != 0 ? 0.1 : 0.06) * pul);
+            double gr2 = k != 0 ? gh * 0.6 : gh;
+            for (i = 0; i < gr2; i++) { int gw = Rd((cw + gr2) * Math.Sqrt(1 - (i / gr2) * (i / gr2))); Rect(vx - gw, pk - i, gw * 2 + 1, 1); }
+        }
+        Col(34, 24, 26, Math.Min(1, a * 1.3)); for (x = 0; x < W; x++) Rect(x, VO_top[x], 1, H - VO_top[x] + 1);
+        Col(92, 54, 40, a); for (x = 0; x < W; x++) if (VO_top[x] < H * 0.92) Rect(x, VO_top[x], 1, 1);
+        Col(204, 36, 29, a * (0.12 + 0.1 * VO_boom));
+        for (k = 0; k < 4; k++) Rect(vx - cw - 1 - k * 2, pk + 1 + k * 2, (cw + 1 + k * 2) * 2 + 1, 2);
+        for (k = 0; k < 3; k++)                      /* lava: bright pulses run down it */
+        {
+            ColPal(k == 0 ? 20 : k == 1 ? 28 : 34, a);
+            for (n = 0; n < 3; n++)
+            {
+                int[] rx = VO_rx[n], ry = VO_ry[n]; double rph = VO_rph[n];
+                for (i = 0; i < rx.Length; i++) { double hv = Math.Sin(i * 0.45 - T * 3 + rph); int lv = hv > 0.6 ? 2 : hv > -0.2 ? 1 : 0; if (lv == k) Rect(rx[i], ry[i], i > rx.Length * 0.6 ? 2 : 1, 1); }
+            }
+        }
+        while (spawn > 0 && VO_fx.Count < 90)        /* lava thrown up: a little all the time, a burst now and then */
+        {
+            if (R9() < spawn) { bool big = VO_boom > 0.95; o = Get9(); o.x = vx + (R9() - 0.5) * cw * 2; o.y = pk - 1; o.vx = (R9() - 0.5) * (big ? 30 : 12); o.vy = -(10 + R9() * (big ? 34 : 16)); o.t = 0; o.life = 1.2 + R9() * 1.4; VO_fx.Add(o); }
+            spawn -= 1;
+        }
+        for (n = VO_fx.Count - 1; n >= 0; n--)
+        {
+            o = VO_fx[n]; o.t += dt * SP; o.vy += 30 * dt * SP; o.x += (o.vx + S.wind * 0.15) * dt * SP; o.y += o.vy * dt * SP;
+            x = Rd(o.x);
+            if (o.t > o.life || x < 0 || x >= W || o.y > VO_top[x]) { VO_fx.RemoveAt(n); PT9.Add(o); continue; }
+            f = 1 - o.t / o.life; ColPal(Rd(12 + f * 24), a * Math.Min(1, f * 2)); R(o.x, o.y, 1, 1);
+        }
+        for (n = 0; n < VO_ash.Count; n++)
+        {
+            o = VO_ash[n]; o.y += o.v * dt * SP; o.x += dt * SP * (S.wind / 100 * 0.05 + Math.Sin(T * 0.7 + o.p) * 0.004);
+            if (o.y > 1.02) { o.y = -0.02; o.x = R9(); }
+            if (o.x > 1.02) o.x -= 1.04; else if (o.x < -0.02) o.x += 1.04;
+            if (o.br) Col(254, 128, 25, a * (0.5 + 0.5 * Math.Sin(T * 5 + o.p))); else Col(146, 131, 116, a * 0.45);
+            R(o.x * W, o.y * H, 1, 1);
+        }
+    }
+
+    /* neon street: dark blocks at night, neon signs that hum and sometimes flicker, their colours in the wet street, a car now and then */
+    static readonly Dictionary<char, string[]> NF9 = MakeNF9();
+    static Dictionary<char, string[]> MakeNF9()
+    {
+        var d = new Dictionary<char, string[]>();
+        d['A'] = new[] { ".x.", "x.x", "xxx", "x.x", "x.x" }; d['B'] = new[] { "xx.", "x.x", "xx.", "x.x", "xx." }; d['C'] = new[] { ".xx", "x..", "x..", "x..", ".xx" };
+        d['E'] = new[] { "xxx", "x..", "xx.", "x..", "xxx" }; d['F'] = new[] { "xxx", "x..", "xx.", "x..", "x.." }; d['H'] = new[] { "x.x", "x.x", "xxx", "x.x", "x.x" };
+        d['I'] = new[] { "xxx", ".x.", ".x.", ".x.", "xxx" }; d['L'] = new[] { "x..", "x..", "x..", "x..", "xxx" }; d['M'] = new[] { "x.x", "xxx", "xxx", "x.x", "x.x" };
+        d['N'] = new[] { "xx.", "x.x", "x.x", "x.x", "x.x" }; d['O'] = new[] { ".x.", "x.x", "x.x", "x.x", ".x." }; d['P'] = new[] { "xx.", "x.x", "xx.", "x..", "x.." };
+        d['R'] = new[] { "xx.", "x.x", "xx.", "x.x", "x.x" }; d['T'] = new[] { "xxx", ".x.", ".x.", ".x.", ".x." };
+        d['2'] = new[] { "xx.", "..x", ".x.", "x..", "xxx" }; d['4'] = new[] { "x.x", "x.x", "xxx", "..x", "..x" };
+        return d;
+    }
+    static readonly double[][] NCOL = { C(255, 92, 180), C(92, 232, 246), C(190, 120, 255), C(250, 189, 47), C(142, 236, 120) };
+    static readonly string[] NWORD = { "BAR", "OPEN", "24H", "RAMEN", "CAFE", "HOTEL" }, NSHORT = { "INN", "BAR", "TEA", "24H" };
+    sealed class Sign9 { public int x, y, w, h, c, f; public List<int[]> rr = new List<int[]>(); public double fl; public bool bad; }
+    static Sign9 NeSign(string word, bool vert, int x, int y, int c, int fs)   /* a sign as rectangles: {x, y, w, h, 0 = letters / 1 = frame}; fs = how big one font pixel is */
+    {
+        var s = new Sign9 { x = x, y = y, w = (vert ? 7 : word.Length * 4 + 3) * fs, h = (vert ? word.Length * 6 + 3 : 9) * fs, c = c, f = (c + 2) % NCOL.Length };
+        for (int k = 0; k < word.Length; k++)
+        {
+            string[] gl = NF9[word[k]];
+            int ox = vert ? 2 : 2 + k * 4, oy = vert ? 2 + k * 6 : 2;
+            for (int r = 0; r < 5; r++) for (int q = 0, st = -1; q <= 3; q++)
+            {
+                bool on = q < 3 && gl[r][q] == 'x';
+                if (on && st < 0) st = q;
+                if (!on && st >= 0) { s.rr.Add(new[] { (ox + st) * fs, (oy + r) * fs, (q - st) * fs, fs, 0 }); st = -1; }
+            }
+        }
+        s.rr.Add(new[] { 0, 0, s.w, fs, 1 }); s.rr.Add(new[] { 0, s.h - fs, s.w, fs, 1 }); s.rr.Add(new[] { 0, fs, fs, s.h - 2 * fs, 1 }); s.rr.Add(new[] { s.w - fs, fs, fs, s.h - 2 * fs, 1 });
+        return s;
+    }
+    int neW = -1, neH = -1, NE_yH; List<int[]> NE_bl = new List<int[]>(), NE_wn = new List<int[]>(); List<Sign9> NE_sg = new List<Sign9>(); List<Pt> NE_rp = new List<Pt>();
+    double NE_ra, carX, carV; int carD; bool carOn;
+    void NeInit()
+    {
+        int fs = H >= 90 ? 2 : 1;                    /* in a big window the signs and blocks are drawn twice as chunky */
+        neW = W; neH = H; NE_yH = Rd(H * 0.72); NE_bl.Clear(); NE_sg.Clear(); NE_wn.Clear(); PT9.AddRange(NE_rp); NE_rp.Clear(); NE_ra = 0; carOn = false;
+        int x = -2 * fs, n = 0, w, h, yH = NE_yH, sw, sh, wx, wy; string word;
+        while (x < W)
+        {
+            w = (13 + R9i(15)) * fs; h = Rd(yH * (0.32 + R9() * 0.5));
+            NE_bl.Add(new[] { x, w, h });
+            for (wy = yH - h + 3 * fs; wy < yH - 3 * fs; wy += 4 * fs) for (wx = 2 * fs; wx < w - 2 * fs; wx += 3 * fs) if (R9() < 0.1) NE_wn.Add(new[] { x + wx, wy, R9() < 0.3 ? 1 : 0 });
+            word = NWORD[n % NWORD.Length]; sw = (word.Length * 4 + 3) * fs; sh = 21 * fs;
+            if (n % 5 != 4)
+            {
+                if (n % 3 == 1 && h >= sh + 5 * fs) NE_sg.Add(NeSign(NSHORT[n % NSHORT.Length], true, x + w - 3 * fs, yH - h + 3 * fs + R9i(Math.Max(1, h - sh - 6 * fs)), n % NCOL.Length, fs));
+                else
+                {
+                    if (sw > w - 2 * fs) { word = NSHORT[n % NSHORT.Length]; sw = 15 * fs; }
+                    if (sw <= w - 2 * fs && h >= 13 * fs)   /* most hang low on the front, near the street, so the street shows them; some sit up top */
+                        NE_sg.Add(NeSign(word, false, x + ((w - sw) >> 1), n % 2 != 0 ? yH - h + 3 * fs : Math.Max(yH - h + 2 * fs, yH - 12 * fs - R9i(Math.Max(1, Rd(h * 0.3)))), n % NCOL.Length, fs));
+                }
+            }
+            x += w + (1 + R9i(3)) * fs; n++;
+        }
+        if (NE_sg.Count > 0) NE_sg[R9i(NE_sg.Count)].bad = true;           /* one of them has a loose wire */
+    }
+    void DrawNeon(double dt)
+    {
+        if (neW != W || neH != H) NeInit();
+        double a = Math.Min(1, B * 2.4); int yH = NE_yH, n, k, i, x, y; int[] o; Sign9 s; Pt p; bool wet = S.weather == "rain" || S.weather == "thunder";
+        Col(22, 22, 32, a); for (n = 0; n < NE_bl.Count; n++) { o = NE_bl[n]; Rect(o[0], yH - o[2], o[1], o[2]); }
+        Col(44, 42, 60, a); for (n = 0; n < NE_bl.Count; n++) { o = NE_bl[n]; Rect(o[0], yH - o[2], o[1], 1); }
+        for (k = 0; k < 2; k++) { if (k != 0) Col(120, 90, 170, a * 0.6); else Col(120, 96, 60, a * 0.6); for (n = 0; n < NE_wn.Count; n++) { o = NE_wn[n]; if (o[2] == k) Rect(o[0], o[1], 2, 1); } }
+        Col(18, 18, 26, a * 0.8); Rect(0, yH, W, H - yH + 1);          /* the wet street */
+        Col(70, 66, 84, a); Rect(0, yH, W, 1);
+        Col(80, 73, 69, a * 0.45); for (x = 2; x < W; x += 14) Rect(x, Rd(yH + (H - yH) * 0.55), 6, 1);
+        for (n = 0; n < NE_sg.Count; n++)
+        {
+            s = NE_sg[n];
+            if (s.fl > 0) s.fl -= dt * SP; else if (R9() < dt * SP * (s.bad ? 0.5 : 0.06)) s.fl = 0.25 + R9() * 0.6;
+            double lit = s.fl > 0 && (int)Math.Floor(s.fl * 22) % 3 == 0 ? 0.18 : 1; double[] tc = NCOL[s.c], fc = NCOL[s.f]; int gy;
+            Col(tc, a * 0.07 * lit); Rect(s.x - 3, s.y - 3, s.w + 6, s.h + 6);
+            Col(tc, a * 0.1 * lit); Rect(s.x - 1, s.y - 1, s.w + 2, s.h + 2);
+            Col(16, 14, 22, a); Rect(s.x + 1, s.y + 1, s.w - 2, s.h - 2);
+            for (k = 0; k < 2; k++)
+            {
+                Col(k != 0 ? fc : tc, a * lit * (k != 0 ? 0.85 : 1));
+                for (i = 0; i < s.rr.Count; i++) { o = s.rr[i]; if (o[4] == k) Rect(s.x + o[0], s.y + o[1], o[2], o[3]); }
+            }
+            gy = yH + 1 + Rd((yH - s.y - s.h) * 0.7);                    /* its reflection, squashed and broken up by ripples */
+            if (gy < H) { Col(tc, a * 0.05 * lit); Rect(s.x - 2, gy, s.w + 4, Math.Min(Rd(s.h * 0.7) + 2, H - gy)); }
+            for (k = 0; k < 2; k++)
+            {
+                Col(k != 0 ? fc : tc, a * lit * 0.3);
+                for (i = 0; i < s.rr.Count; i++)
+                {
+                    o = s.rr[i]; if (o[4] != k) continue;
+                    for (y = 0; y < o[3]; y++)
+                    {
+                        int ry = yH + 1 + Rd((yH - (s.y + o[1] + y)) * 0.7);
+                        if (ry <= yH || ry >= H || (ry + Math.Floor(T * 6)) % 3 == 0) continue;
+                        Rect(s.x + o[0] + Rd(Math.Sin(ry * 1.3 + T * 3) * 1.2), ry, o[2], 1);
+                    }
+                }
+            }
+        }
+        NE_ra += dt * SP * (wet ? 16 : 2);          /* rings on the puddles, many more while it rains */
+        if (NE_ra > 40) NE_ra = 40;                    /* a wild speed in a hand-edited file must not stall the frame */
+        while (NE_ra >= 1) { NE_ra -= 1; if (NE_rp.Count < 40) { p = Get9(); p.x = R9() * W; p.y = yH + 2 + R9() * (H - yH - 2); p.t = 0; NE_rp.Add(p); } }
+        for (n = NE_rp.Count - 1; n >= 0; n--)
+        {
+            p = NE_rp[n]; p.t += dt * SP; if (p.t > 0.7) { NE_rp.RemoveAt(n); PT9.Add(p); continue; }
+            k = 1 + Rd(p.t * 9); Col(131, 165, 152, a * 0.55 * (1 - p.t / 0.7)); R(p.x - (k >> 1), p.y, k, 1);
+        }
+        if (!carOn && R9() < dt * SP * 0.2) { k = R9() < 0.5 ? 1 : -1; carOn = true; carX = k > 0 ? -20 : W + 20; carD = k; carV = 35 + R9() * 25; }
+        if (carOn)
+        {
+            carX += carD * carV * dt * SP;
+            if (carX < -30 || carX > W + 30) carOn = false;
+            else
+            {
+                y = yH + (carD > 0 ? 4 : 7); x = Rd(carX);
+                int fx = carD > 0 ? x + 13 : x, bx = carD > 0 ? x : x + 13;
+                Col(251, 241, 199, a * 0.12); Rect(carD > 0 ? fx + 1 : fx - 14, y - 2, 14, 2);        /* headlight beam */
+                Col(251, 241, 199, a * 0.25); for (i = 1; i < 6; i += 2) Rect(fx, y + i, 1, 1);      /* and the lights in the wet */
+                Col(251, 73, 52, a * 0.25); for (i = 1; i < 5; i += 2) Rect(bx, y + i, 1, 1);
+                Col(12, 12, 16, Math.Min(1, a * 1.3)); Rect(x, y - 2, 14, 2); Rect(x + 3, y - 4, 7, 2);
+                Col(251, 241, 199, a); Rect(fx, y - 2, 1, 1);
+                Col(251, 73, 52, a); Rect(bx, y - 2, 1, 1);
+            }
+        }
+    }
+
+    /* birds (an extra): now and then a flock flies across the sky in a loose V, with the wind; nearer flocks are bigger */
+    static readonly int[][][] BSP = {                /* wings up, level, down; far then near */
+        new[] { new[] { -1, -1 }, new[] { 0, 0 }, new[] { 1, -1 } }, new[] { new[] { -1, 0 }, new[] { 0, 0 }, new[] { 1, 0 } }, new[] { new[] { -1, 1 }, new[] { 0, 0 }, new[] { 1, 1 } },
+        new[] { new[] { -2, -2 }, new[] { -1, -1 }, new[] { 0, 0 }, new[] { 1, -1 }, new[] { 2, -2 } }, new[] { new[] { -2, 0 }, new[] { -1, -1 }, new[] { 0, 0 }, new[] { 1, -1 }, new[] { 2, 0 } },
+        new[] { new[] { -2, 1 }, new[] { -1, 0 }, new[] { 0, 0 }, new[] { 1, 0 }, new[] { 2, 1 } } };
+    sealed class Flock9 { public int d, nb; public bool near; public double x, y, v, back; public Pt[] b = new Pt[10]; }
+    List<Flock9> BD_fl = new List<Flock9>(), BD_free = new List<Flock9>(); double BD_next = 0.3; bool BD_first = true;
+    void DrawBirds(double dt)
+    {
+        double a = Math.Min(1, B * 2.4); int n, k, i; Flock9 f; Pt b;
+        BD_next -= dt * SP;
+        if (BD_next <= 0)
+        {
+            BD_next = 5 + R9() * 7;
+            if (BD_fl.Count < 2)
+            {
+                int d = S.wind > 0 ? 1 : S.wind < 0 ? -1 : (R9() < 0.5 ? 1 : -1); bool near = R9() < 0.45; int cnt = 3 + R9i(near ? 5 : 8), gap = near ? 7 : 5;
+                if (BD_free.Count > 0) { f = BD_free[BD_free.Count - 1]; BD_free.RemoveAt(BD_free.Count - 1); } else f = new Flock9();
+                f.d = d; f.near = near; f.x = BD_first ? W * (d > 0 ? 0.3 : 0.7) : d > 0 ? -12 : W + 12; f.y = H * (0.08 + R9() * 0.3);
+                f.v = (near ? 20 : 12) * (1 + Math.Abs(S.wind) / 100); f.back = (cnt >> 1) * gap + 8; f.nb = cnt;
+                for (k = 0; k < cnt; k++)
+                {
+                    int rank = (k + 1) >> 1, side = k % 2 != 0 ? 1 : -1; b = f.b[k]; if (b == null) b = f.b[k] = new Pt();
+                    b.dx = -d * rank * gap + (R9() - 0.5) * 2; b.dy = side * rank * (near ? 3 : 2) + (R9() - 0.5) * 2; b.p = R9() * 6.28;
+                }
+                BD_fl.Add(f); BD_first = false;
+            }
+        }
+        for (n = BD_fl.Count - 1; n >= 0; n--)
+        {
+            f = BD_fl[n]; f.x += f.d * f.v * dt * SP;
+            if ((f.d > 0 && f.x - f.back > W + 4) || (f.d < 0 && f.x + f.back < -4)) { BD_fl.RemoveAt(n); BD_free.Add(f); continue; }
+            Col(235, 219, 178, a * (f.near ? 0.95 : 0.6));
+            for (k = 0; k < f.nb; k++)
+            {
+                b = f.b[k]; double w = Math.Sin(T * (f.near ? 7 : 9) + b.p); int[][] sp = BSP[(w > 0.3 ? 0 : w < -0.3 ? 2 : 1) + (f.near ? 3 : 0)];
+                int bx = Rd(f.x + b.dx), by = Rd(f.y + b.dy + Math.Sin(T * 1.2 + b.p) * 0.8);
+                for (i = 0; i < sp.Length; i++) Rect(bx + sp[i][0], by + sp[i][1], 1, 1);
+            }
+        }
+    }
+
     /* ---------- one frame ---------- */
 
     public void Draw(double dt, double time)
@@ -796,6 +1265,7 @@ public sealed class Fx
         tintOn = S.tintExtras;
         if (S.aurora) DrawAurora();
         if (S.shoot) DrawShoot(dt);
+        if (S.birds) DrawBirds(dt);
         tintOn = S.tintScene;
         switch (S.scene)
         {
@@ -808,6 +1278,11 @@ public sealed class Fx
             case "starfield": DrawStarfield(dt); break;
             case "code": DrawCode(dt); break;
             case "lava": DrawLava(); break;
+            case "lighthouse": DrawLighthouse(dt); break;
+            case "peaks": DrawPeaks(dt); break;
+            case "jelly": DrawJelly(dt); break;
+            case "volcano": DrawVolcano(dt); break;
+            case "neon": DrawNeon(dt); break;
         }
         tintOn = S.tintWeather;
         if (S.weather == "fire") DrawFire(dt);
