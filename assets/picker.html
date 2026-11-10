@@ -196,6 +196,60 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   .cur, .head, #slot, #presets, .panel, .go, output span { animation: none; }
   .card, .card::before, .chips span, .chips .lens, .btn { transition: none; }
 }
+
+/* ---- not on the terminal yet: a small light on Apply; a ring runs out of it when the look lands ---- */
+#apply { position: relative; }
+#apply::before { content: ""; position: absolute; top: -5px; right: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--orange); border: 2px solid var(--desk);
+  box-shadow: 0 0 10px 1px var(--orange); opacity: 0; transform: scale(.2); transition: opacity .25s, transform .3s cubic-bezier(.3,1.6,.5,1); pointer-events: none; }
+#apply.dirty::before { opacity: 1; transform: none; animation: due 2.2s ease-in-out .3s infinite; }
+@keyframes due { 50% { box-shadow: 0 0 16px 4px var(--orange); transform: scale(1.2); } }
+#apply::after { content: ""; position: absolute; inset: -2px; border-radius: 99px; border: 2px solid var(--yellow); opacity: 0; pointer-events: none; }
+#apply.sent::after { animation: sent .75s ease-out; }
+@keyframes sent { from { opacity: .95; transform: none; } to { opacity: 0; transform: scale(1.24, 1.8); } }
+#status.idle { color: var(--faint); }
+/* ---- my own presets ---- */
+.lab .mk { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
+.lab [hidden] { display: none; }
+.lab .save { flex: none; padding: 2px 12px; border: 1px dashed rgba(134,213,197,.5); border-radius: 99px; background: rgba(134,213,197,.07); color: var(--mint); font: 600 11.5px var(--mono); letter-spacing: 0; text-transform: none; cursor: pointer;
+  transition: background .15s, color .15s, transform .15s, box-shadow .15s; }
+.lab .save:hover { background: rgba(134,213,197,.17); border-style: solid; color: #f2fffb; transform: translateY(-1px); box-shadow: 0 0 14px -3px var(--glow); }
+.lab .save:active { transform: scale(.95); }
+.lab .save:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+.lab .pname { width: 215px; max-width: 46vw; padding: 3px 13px; border: 1px solid var(--mint); border-radius: 99px; background: rgba(16,19,20,.8); color: var(--fg); font: 600 12px var(--mono); letter-spacing: 0; text-transform: none; outline: none;
+  box-shadow: 0 0 14px -3px var(--glow); animation: namein .22s ease-out; }
+.lab .pname::placeholder { color: var(--faint); font-weight: 400; }
+@keyframes namein { from { opacity: 0; transform: scaleX(.6); } }
+.cardw { position: relative; display: flex; min-width: 0; }
+.cardw > .card { flex: 1; width: 100%; }
+.cardw.new { animation: cardin .45s cubic-bezier(.3,1.5,.5,1); }
+@keyframes cardin { from { opacity: 0; transform: scale(.7); } }
+.cardw .del { position: absolute; top: 5px; right: 5px; z-index: 2; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid rgba(235,219,178,.25); border-radius: 99px; background: rgba(18,18,17,.82); color: var(--dim);
+  font: 600 12px/1 var(--mono); cursor: pointer; opacity: 0; transition: opacity .15s, color .15s, border-color .15s; }
+.cardw:hover .del, .cardw:focus-within .del, .cardw .del.sure { opacity: 1; }
+.cardw .del:hover, .cardw .del.sure { color: var(--red); border-color: var(--red); }
+.cardw .del:focus-visible { outline: 2px solid var(--glow); outline-offset: 1px; }
+.cardw .card span::before { content: "\2605"; margin-right: 6px; color: var(--pc, var(--mint)); font-size: .85em; }   /* a star marks the ones I saved */
+.tube { display: none; }
+@media (min-width: 1180px) {
+  .cards.many { position: relative; max-height: min(44vh, 370px); overflow-y: auto; grid-auto-rows: max-content; margin: -5px -6px -5px -5px; padding: 5px 6px 5px 5px; scrollbar-width: thin; }   /* more than three rows: the presets scroll (rows keep their own height), the terminal keeps its room */
+  /* ---- the controls' scroll bar: a glass tube, the air bubble in it shows where you are ---- */
+  .right { scrollbar-width: none; padding-right: 26px; }
+  .right::-webkit-scrollbar { display: none; }
+  .tube { display: block; grid-column: 2; grid-row: 2; justify-self: end; align-self: stretch; position: relative; z-index: 3; width: 14px; min-height: 0; margin: 2px 0 20px; border-radius: 99px; overflow: hidden; cursor: pointer; touch-action: none;
+    border: 1px solid rgba(235,219,178,.24);
+    background: linear-gradient(90deg, rgba(255,255,255,.2) 0 2px, rgba(255,255,255,0) 5px, rgba(0,0,0,0) 60%, rgba(0,0,0,.32)), linear-gradient(180deg, rgba(29,97,117,.55), rgba(18,60,74,.85));
+    box-shadow: inset 0 0 6px rgba(0,0,0,.6), 0 0 12px -4px rgba(92,232,246,.35); transition: opacity .3s, box-shadow .2s; }
+  .tube.none { opacity: 0; pointer-events: none; }
+  .tube:hover, .tube.held { box-shadow: inset 0 0 6px rgba(0,0,0,.6), 0 0 14px -2px rgba(92,232,246,.6); }
+  .tube i { position: absolute; left: 1px; right: 1px; top: 0; border-radius: 99px; transform: translateY(var(--y, 0px)) scale(var(--sx, 1), var(--sy, 1)); transition: transform .11s ease-out, box-shadow .2s;
+    background: radial-gradient(circle at 33% 8px, #fff 0 1.5px, rgba(255,255,255,0) 3px), linear-gradient(90deg, rgba(228,253,255,.6), rgba(190,250,255,.16) 40%, rgba(190,250,255,.1) 66%, rgba(228,253,255,.42));
+    border: 1px solid rgba(216,252,255,.85); box-shadow: 0 0 7px rgba(92,232,246,.45), inset 0 0 4px rgba(255,255,255,.4); }
+  .tube.held i { box-shadow: 0 0 12px rgba(92,232,246,.9), inset 0 0 5px rgba(255,255,255,.6); }
+  .tube b { position: absolute; width: 3px; height: 3px; border-radius: 50%; border: 1px solid rgba(200,252,255,.8); pointer-events: none; animation: tubeb 1s ease-out forwards; }
+  @keyframes tubeb { to { transform: translate(var(--dx, 1px), -46px); opacity: 0; } }
+}
+@media (max-width: 560px) { .lab .mk .hint { display: none; } }
+@media (prefers-reduced-motion: reduce) { #apply.dirty::before, #apply.sent::after, .lab .pname, .cardw.new { animation: none; } .tube i { transition: none; } }
 </style>
 
 <canvas id="amb" width="48" height="30" aria-hidden="true"></canvas>
@@ -208,6 +262,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     <p class="note" id="n-win10" hidden>This PC runs Windows 10. There the terminal can only be see-through with a blur, so the weather looks soft instead of sharp. Windows 11 shows it crisp.</p>
   </div>
 
+  <div class="tube none" id="tube" aria-hidden="true"><i></i></div>
   <div class="left">
   <div id="slot">
   <div class="win" id="win">
@@ -235,7 +290,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   </div>
 
   <div class="grp">
-    <div class="lab"><span>My presets</span><span class="hint">click one to load it</span></div>
+    <div class="lab"><span>My presets</span><span class="mk"><span class="hint">click one to load it</span><button class="save" type="button" id="save" title="Keep the look you have now as a preset of your own">+ save this look</button><input class="pname" id="pname" type="text" maxlength="28" spellcheck="false" autocomplete="off" placeholder="name it, then Enter" aria-label="Name for the new preset" hidden></span></div>
     <div class="cards" id="presets"></div>
   </div>
 
@@ -380,14 +435,15 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     var m = s.match(/[\d.]+(?:e-?\d+)?/g); if (!m || m.length < 3) return s;
     return 'rgba(' + tintRGB(+m[0], +m[1], +m[2]).map(Math.round).join(',') + ',' + (m.length > 3 ? +m[3] : 1) + ')';
   }
-  (function () {
+  function tintable(cx) {                          /* the big picture, and the small one the preset cards are drawn on */
     var d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'fillStyle'), lin = cx.createLinearGradient, rad = cx.createRadialGradient;
     Object.defineProperty(cx, 'fillStyle', { configurable: true, get: function () { return d.get.call(this); },
       set: function (v) { d.set.call(this, TINT && typeof v === 'string' ? tintCss(v) : v); } });
     function wrap(gr) { if (TINT) { var add = gr.addColorStop; gr.addColorStop = function (o, c) { add.call(gr, o, tintCss(c)); }; } return gr; }
     cx.createLinearGradient = function () { return wrap(lin.apply(cx, arguments)); };
     cx.createRadialGradient = function () { return wrap(rad.apply(cx, arguments)); };
-  })();
+  }
+  tintable(cx);
   function layer(on) { TINT = on ? TH : null; }
   var P = [], STARS = [], CLOUDS = [], W = 1, H = 1, Wa = 1, Ha = 1, scale = 1, g = 1, clockT = 0;
   var T = 0, B = 0.35, SP = 1, A = 0.6;          /* T: effect clock (follows the speed slider), B: brightness, A: alpha for solid scene art */
@@ -1182,7 +1238,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   document.querySelectorAll('[data-tank]').forEach(makeTank);
 
   /* the loop: the preview runs at the chosen smoothness, the controls at up to 60 a second */
-  var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches, lastFx = 0, lastUi = 0, cards = [], NF = 14, TWD = 104, THT = 58, afterDraw = null, pouring = false;
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches, lastFx = 0, lastUi = 0, cards = [], NF = 14, TWD = 104, THT = 58, afterDraw = null, pouring = false, pourAsk = false;
   function uiStep(dt) {
     for (var n = 0; n < TANKS.length; n++) TANKS[n].step(dt);
     for (n = 0; n < cards.length; n++) {
@@ -1224,27 +1280,27 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     return JSON.stringify(mix);
   }
   /* Live: while the switch is on, every change goes to the terminal a moment after it settles (at most ~8 a second) */
-  var liveT = 0, liveSent = null, liveReady = false;
+  var liveT = 0, liveSent = null, liveReady = false, base = null, statMsg = false;
   function liveSend(again) {
     liveT = 0;
     if (!S.live || !liveReady) return;
     var body = mixNow();
     if (body === liveSent) return;
     post('apply', body).then(function (r) {
-      liveSent = body;
+      liveSent = body; due();
       say(r.open ? 'Live: ' + terms(r.open) + (r.open === 1 ? ' follows' : ' follow') + ' along.' : 'Live is on. Open a weather terminal to see it.');
     }, function (e) { if (!again) liveT = setTimeout(function () { liveSend(true); }, 400); else oops(e); });
   }
   function liveKick() { if (S.live && liveReady && !liveT) liveT = setTimeout(liveSend, 120); }
   function showMix() {
-    liveKick();
+    liveKick(); due();
     cfg.textContent = 'weather=' + S.kind + ' extras=' + (extrasNow().join('+') || 'none') + ' scene=' + S.scene + ' sky=' + S.sky +
       ' amount=' + S.amount + ' speed=' + S.speed + ' brightness=' + S.bright + ' wind=' + S.wind;
-    var ex = extrasNow().join(), plain = !layersNow().length;
+    var ex = extrasNow().join();
     cards.forEach(function (c) {
       var m = c.m;
-      c.on = plain && m[1] === S.kind && m[2].slice().sort().join() === extrasNow().sort().join() && m[3] === S.scene && m[4] === S.sky &&
-             m[5] == S.amount && m[6] == S.speed && m[7] == S.bright && m[8] == S.wind && !m[9];
+      c.on = tintSame(m[9]) && m[1] === S.kind && m[2].slice().sort().join() === extrasNow().sort().join() && m[3] === S.scene && m[4] === S.sky &&
+             m[5] == S.amount && m[6] == S.speed && m[7] == S.bright && m[8] == S.wind;
       c.bt.setAttribute('aria-pressed', c.on ? 'true' : 'false');
     });
   }
@@ -1290,6 +1346,12 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   });
 
   /* saved mixes: [name, weather, extras, scene, sky, amount, speed, brightness, wind, colour or nothing] */
+  function rowOf(p) { return [p.name, p.weather, p.extras || [], p.scene, p.sky, p.amount, p.speed, p.brightness, p.wind, tintOf(p)]; }
+  function tintSame(c) {                              /* no colour fields = recolouring off */
+    var on = layersNow();
+    if (!c) return !on.length;
+    return on.slice().sort().join() === c.tintLayers.slice().sort().join() && S.thue == c.tintHue && !!S.rainbow === !!c.rainbow && (!c.rainbow || Math.abs(rsecs() - c.rainbowSpeed) <= 2);
+  }
   function tintOf(p) { return p.tintLayers && p.tintLayers.length ? { tintLayers: p.tintLayers, tintHue: p.tintHue, rainbow: !!p.rainbow, rainbowSpeed: p.rainbowSpeed } : null; }
   var PRESETS = [];
   ((TW && TW.presets && TW.presets.presets) || []).forEach(function (p) {
@@ -1311,12 +1373,14 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   }
 
   /* preset cards: each mix is drawn small for a second or so, and the card plays those frames while it is picked or pointed at */
-  (function () {
+  function strips(list) {
     var keep = {}, k, kT = T, mainCx = cx, tmp = document.createElement('canvas');
     for (k in S) keep[k] = S[k];
-    tmp.width = TWD; tmp.height = THT;
-    S.clock = 'real'; S.tintScene = S.tintWeather = S.tintExtras = S.rainbow = false;
-    PRESETS.forEach(function (m) {
+    tmp.width = TWD; tmp.height = THT; tintable(tmp.getContext('2d'));
+    S.clock = 'real';
+    list.forEach(function (m) {
+      var col = m[9] || {}, lay = col.tintLayers || [];             /* a preset of my own may carry colour; the built-in ones have none */
+      LAYERS.forEach(function (l) { S[l[1]] = lay.indexOf(l[0]) >= 0; }); S.rainbow = !!col.rainbow; if (typeof col.tintHue === 'number') S.thue = col.tintHue;
       S.kind = m[1]; EXTRAS.forEach(function (e) { S[e] = m[2].indexOf(e) >= 0; }); S.scene = m[3]; S.sky = m[4];
       S.amount = Math.max(20, m[5] * 0.13); S.speed = m[6]; S.bright = Math.min(100, Math.max(40, m[7] * 1.7)); S.wind = m[8];
       W = TWD; H = THT; g = 1; Wa = W; Ha = H; sk.width = W; sk.height = H; cx = tmp.getContext('2d');
@@ -1329,7 +1393,8 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     });
     for (k in keep) S[k] = keep[k];
     T = kT; cx = mainCx; size();
-  })();
+  }
+  strips(PRESETS);
   /* the main colour of a preset's own picture (strong colours count most); its card lights up in it when picked */
   function mainColour(strip) {
     var c = document.createElement('canvas'), x, d, i, r = 0, gr = 0, b = 0, w = 0, mx, mn, k;
@@ -1343,23 +1408,41 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     return 'rgb(' + Math.round(r / w * k) + ',' + Math.round(gr / w * k) + ',' + Math.round(b / w * k) + ')';
   }
   var preBox = document.getElementById('presets');
-  PRESETS.forEach(function (m) {
+  function addCard(m) {
     var bt = document.createElement('button'), cvs = document.createElement('canvas'), nm = document.createElement('span');
     bt.type = 'button'; bt.className = 'card'; nm.textContent = m[0]; cvs.width = TWD; cvs.height = THT;
     bt.style.setProperty('--pc', mainColour(m.strip));
     bt.appendChild(cvs); bt.appendChild(nm);
-    var c = { m: m, bt: bt, x: cvs.getContext('2d'), f: 0, shown: -1, on: false, hot: false };
-    bt.addEventListener('click', function () { applyMix(m); });
+    var c = { m: m, bt: bt, box: bt, x: cvs.getContext('2d'), f: 0, shown: -1, on: false, hot: false };
+    bt.addEventListener('click', function () { if (!c.on) pourAsk = true; applyMix(m); });   /* not the look on screen yet: it pours in, whatever differs */
     bt.addEventListener('pointerenter', function () { c.hot = true; });
     bt.addEventListener('pointerleave', function () { c.hot = false; });
     bt.addEventListener('focus', function () { c.hot = true; });
     bt.addEventListener('blur', function () { c.hot = false; });
-    cards.push(c); preBox.appendChild(bt);
-  });
+    if (m.mine) {                                     /* one of my own: it can be deleted (press twice) */
+      var w = document.createElement('div'), del = document.createElement('button'), delT = 0;
+      w.className = 'cardw' + (m.fresh ? ' new' : ''); del.type = 'button'; del.className = 'del'; del.textContent = '\u00d7'; del.title = 'Delete this preset'; del.setAttribute('aria-label', 'Delete ' + m[0]);
+      del.addEventListener('click', function () {
+        if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'delete?'; delT = setTimeout(function () { del.classList.remove('sure'); del.textContent = '\u00d7'; }, 2600); return; }
+        clearTimeout(delT);
+        post('forget', m[0]).then(function (r) { showMine(r.mine); say('Deleted "' + m[0] + '".'); }, oops);
+      });
+      w.appendChild(bt); w.appendChild(del); c.box = w;
+    }
+    cards.push(c); preBox.appendChild(c.box);
+  }
+  PRESETS.forEach(function (m) { addCard(m); });
 
   /* talk to the helper on this PC */
   var statusEl = document.getElementById('status'), applyBtn = document.getElementById('apply'), statT = 0;
-  function say(t, bad) { statusEl.textContent = t; statusEl.className = bad ? 'bad' : ''; clearTimeout(statT); if (!bad) statT = setTimeout(function () { statusEl.textContent = ''; }, 6000); }
+  function say(t, bad) { statusEl.textContent = t; statusEl.className = bad ? 'bad' : ''; clearTimeout(statT); statMsg = true; if (!bad) statT = setTimeout(function () { statMsg = false; statusEl.textContent = ''; due(); }, 6000); }
+  /* the look on the screen is not the one the terminal has: a small light on Apply, and a quiet line while nothing else is being said. With Live on every change goes out by itself */
+  function due() {
+    if (!liveReady || !host) return;
+    var d = !S.live && mixNow() !== (liveSent || base);
+    applyBtn.classList.toggle('dirty', d);
+    if (!statMsg) { statusEl.textContent = d ? 'Not on the terminal yet.' : ''; statusEl.className = d ? 'idle' : ''; }
+  }
   var host = window.chrome && window.chrome.webview, waits = {}, seq = 0;
   if (host) host.addEventListener('message', function (e) {
     var m = e.data, w = m && waits[m.id]; if (!w) return;
@@ -1376,7 +1459,8 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   applyBtn.addEventListener('click', function () {
     var body = mixNow();
     post('apply', body).then(function (r) {
-      liveSent = body;
+      liveSent = body; due();
+      applyBtn.classList.remove('sent'); void applyBtn.offsetWidth; applyBtn.classList.add('sent');
       say(r.open ? 'Applied to ' + terms(r.open) + '.' : 'Saved. Open a weather terminal to see it.');
     }, oops);
   });
@@ -1432,6 +1516,74 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     var on = firstOn();
     if (on) openTerm(on); else { say('Switch a terminal profile on first.', true); termsEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   });
+
+  /* my own presets: kept by name in a file of their own on this PC and shown after the built-in ones (those are never written) */
+  var saveBt = document.getElementById('save'), nameEl = document.getElementById('pname');
+  function showMine(list, fresh) {
+    cards = cards.filter(function (c) { if (c.m.mine) c.box.remove(); return !c.m.mine; });
+    var rows = (list || []).map(function (p) { var m = rowOf(p); m.mine = true; m.fresh = p.name === fresh; return m; });
+    if (rows.length) strips(rows);
+    rows.forEach(addCard);
+    preBox.classList.toggle('many', cards.length > 15);
+    showMix();
+    if (fresh) cards.forEach(function (c) {
+      if (!c.m.fresh) return;
+      c.box.scrollIntoView({ block: 'nearest' });                                    /* the page, when the card sits below the window */
+      if (c.box.offsetParent !== preBox) return;                                     /* the scrolling box of cards: by the card's real place and size (it is still small while it pops in) */
+      var top = c.box.offsetTop - 5, end = c.box.offsetTop + c.box.offsetHeight + 5;
+      if (end > preBox.scrollTop + preBox.clientHeight) preBox.scrollTop = end - preBox.clientHeight; else if (top < preBox.scrollTop) preBox.scrollTop = top;
+    });
+  }
+  function saveOpen(on) { saveBt.hidden = on; nameEl.hidden = !on; if (on) { nameEl.value = ''; nameEl.focus(); } }
+  saveBt.addEventListener('click', function () { saveOpen(true); });
+  nameEl.addEventListener('blur', function () { if (!nameEl.value.trim()) saveOpen(false); });
+  nameEl.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { saveOpen(false); saveBt.focus(); return; }
+    if (e.key !== 'Enter') return;
+    var name = nameEl.value.replace(/\s+/g, ' ').trim(), low = name.toLowerCase(), p;
+    if (!name) return;
+    if (PRESETS.some(function (m) { return m[0].toLowerCase() === low; })) { say('"' + name + '" is a built-in preset. Give yours another name.', true); return; }
+    p = JSON.parse(mixNow()); delete p.fps; delete p.clock; p.name = name;          /* a preset is a look; smoothness and the clock stay as they are */
+    post('save', JSON.stringify(p)).then(function (r) { saveOpen(false); showMine(r.mine, name); say('Saved "' + name + '" to My presets.'); }, oops);
+  });
+  if (TW && host) showMine(TW.mine); else saveBt.hidden = true;                    /* plain preview in a browser: nowhere to keep one */
+
+  /* the controls' scroll bar: a glass tube; the air bubble in it shows where you are and can be dragged */
+  (function () {
+    var box = document.querySelector('.right'), tube = document.getElementById('tube'), bub = tube.firstChild, lastTop = 0, restT = 0, lastB = 0, drag = null;
+    function lay() {
+      var view = box.clientHeight, all = box.scrollHeight, th = tube.clientHeight;
+      if (!th || all <= view + 1) { tube.classList.add('none'); return null; }
+      tube.classList.remove('none');
+      var h = Math.max(28, Math.round(th * view / all)), y = (th - h) * box.scrollTop / (all - view);
+      bub.style.height = h + 'px'; bub.style.setProperty('--y', y.toFixed(1) + 'px');
+      return { h: h, y: y, th: th, all: all, view: view };
+    }
+    box.addEventListener('scroll', function () {
+      var d = box.scrollTop - lastTop, k = Math.min(.3, Math.abs(d) / 90), m = lay(), now = performance.now(), b;
+      lastTop = box.scrollTop;
+      if (still || !m) return;
+      bub.style.setProperty('--sy', (1 + k * 28 / m.h).toFixed(3)); bub.style.setProperty('--sx', (1 - k / 2.2).toFixed(3));      /* it stretches a little while it moves */
+      clearTimeout(restT); restT = setTimeout(function () { bub.style.setProperty('--sy', 1); bub.style.setProperty('--sx', 1); }, 110);
+      if (now - lastB > 150 && Math.abs(d) > 2) {                                    /* and lets a few small ones go */
+        lastB = now; b = document.createElement('b');
+        b.style.left = (1 + Math.random() * 7).toFixed(1) + 'px'; b.style.top = Math.max(0, m.y - 2).toFixed(1) + 'px'; b.style.setProperty('--dx', (Math.random() * 4 - 2).toFixed(1) + 'px');
+        b.addEventListener('animationend', function () { b.remove(); }); tube.appendChild(b);
+      }
+    }, { passive: true });
+    tube.addEventListener('pointerdown', function (e) {
+      var m = lay(), at; if (!m) return;
+      at = e.clientY - tube.getBoundingClientRect().top;
+      if (at < m.y || at > m.y + m.h) { box.scrollTop = (at - m.h / 2) / (m.th - m.h) * (m.all - m.view); m = lay(); }   /* a press on the glass brings the bubble there */
+      drag = { y0: e.clientY, top0: box.scrollTop, k: (m.all - m.view) / Math.max(1, m.th - m.h) };
+      tube.setPointerCapture(e.pointerId); tube.classList.add('held'); e.preventDefault();
+    });
+    tube.addEventListener('pointermove', function (e) { if (drag) box.scrollTop = drag.top0 + (e.clientY - drag.y0) * drag.k; });
+    function up() { drag = null; tube.classList.remove('held'); }
+    tube.addEventListener('pointerup', up); tube.addEventListener('pointercancel', up);
+    var ro = new ResizeObserver(lay);
+    ro.observe(box); ro.observe(tube); [].forEach.call(box.children, function (c) { ro.observe(c); });
+  })();
 
   /* start on the look that is live right now */
   (function (c) {
@@ -1510,7 +1662,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   });
 
   /* after every frame of the preview: the pour, then the glow behind the page.
-     Pour: when the weather, scene or sky changes, the new look comes in like water filling a tank. A stream falls, splashes,
+     Pour: when the weather, scene or sky changes, or a preset card is picked, the new look comes in like water filling a tank. A stream falls, splashes,
      and the water rises over the old look. Picker only; the terminal changes at once. */
   afterDraw = (function () {
     var amb = document.getElementById('amb'), ax = amb.getContext('2d'), ambN = 0;
@@ -1606,14 +1758,14 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     return function (t) {
       var k = S.kind + '|' + S.scene + '|' + S.sky, w = cv.width, h = cv.height;
       if (last.width !== w || last.height !== h) { last.width = w; last.height = h; stop(); }
-      else if (key && k !== key && !still) start(t);
-      key = k;
+      else if (key && (k !== key || pourAsk) && !still) start(t);
+      key = k; pourAsk = false;
       if (t0 >= 0) pour(t);
       if (t0 < 0) { lx.clearRect(0, 0, w, h); lx.drawImage(cv, 0, 0); }
       if (still || ambN++ % 3 === 0) { ax.clearRect(0, 0, 48, 30); ax.filter = 'blur(2.6px) saturate(1.7) brightness(1.15)'; ax.drawImage(cv, 0, 0, 48, 30); }   /* blurred while tiny: costs next to nothing */
     };
   })();
 
-  syncHour(); showMix(); liveReady = true; requestAnimationFrame(frame);
+  syncHour(); showMix(); liveReady = true; base = TW && TW.current ? mixNow() : null; due(); requestAnimationFrame(frame);
 })();
 </script>

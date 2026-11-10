@@ -147,8 +147,106 @@ static class Picker
         {
             { "presets", FromJson(ReadOr(Paths.Presets, "{\"presets\":[]}")) }, { "current", FromJson(Config.CurrentText()) },
             { "bg", Wt.PreviewBackground(all) }, { "profiles", ProfileRows(all) }, { "terminal", Wt.Installs().Count > 0 },
-            { "win11", Wt.Windows11 }, { "shortcut", File.Exists(Shortcut) }, { "version", Paths.Version }
+            { "win11", Wt.Windows11 }, { "shortcut", File.Exists(Shortcut) }, { "version", Paths.Version }, { "mine", MineList() }
         };
+    }
+
+    /* ---- my own presets: a small file of their own in the user's data folder. presets.json (the built-in ones) is never written ---- */
+
+    const int MineMax = 30, MineName = 28;
+    static string MinePath { get { return Path.Combine(Paths.Data, "my-presets.json"); } }
+    static bool IsNum(object v) { return v is int || v is long || v is decimal || v is double; }
+    static string NameOf(object preset) { return (string)((Dictionary<string, object>)preset)["name"]; }
+
+    /* a short list of short words (extras, colour layers); null when it is anything else */
+    static List<object> Words(object v)
+    {
+        var e = v as System.Collections.IEnumerable; if (e == null || v is string) return null;
+        var l = new List<object>();
+        foreach (object o in e) { var s = o as string; if (s == null || s.Length > 24 || l.Count >= 8) return null; l.Add(s); }
+        return l;
+    }
+
+    /* a preset the way the page reads it: the fields of a look and nothing else, each of the right kind. null = not a look */
+    static Dictionary<string, object> Look(Dictionary<string, object> p)
+    {
+        if (p == null) return null;
+        var o = new Dictionary<string, object>(); object v;
+        string name = p.TryGetValue("name", out v) ? v as string : null;
+        if (name == null) return null;
+        name = System.Text.RegularExpressions.Regex.Replace(name, @"\s+", " ").Trim();
+        if (name.Length == 0 || name.Length > MineName) return null;
+        o["name"] = name;
+        foreach (string k in new[] { "weather", "scene", "sky" }) { if (!p.TryGetValue(k, out v) || !(v is string) || ((string)v).Length > 24) return null; o[k] = v; }
+        foreach (string k in new[] { "amount", "speed", "brightness", "wind" }) { if (!p.TryGetValue(k, out v) || !IsNum(v)) return null; o[k] = v; }
+        List<object> extras = new List<object>(), layers = null;
+        if (p.TryGetValue("extras", out v) && v != null && (extras = Words(v)) == null) return null;
+        o["extras"] = extras;
+        if (p.TryGetValue("tintLayers", out v) && v != null && (layers = Words(v)) == null) return null;
+        if (layers != null && layers.Count > 0)            /* colour: the layers, their hue, and the rainbow. Left out = the look's own colours */
+        {
+            if (!p.TryGetValue("tintHue", out v) || !IsNum(v)) return null;
+            o["tintLayers"] = layers; o["tintHue"] = v;
+            o["rainbow"] = p.TryGetValue("rainbow", out v) && v is bool && (bool)v;
+            o["rainbowSpeed"] = p.TryGetValue("rainbowSpeed", out v) && IsNum(v) ? v : 30;
+        }
+        return o;
+    }
+
+    public static List<string> BuiltInNames()
+    {
+        var names = new List<string>();
+        try
+        {
+            var all = (Dictionary<string, object>)FromJson(ReadOr(Paths.Presets, "{}"));
+            foreach (object o in (System.Collections.IEnumerable)all["presets"]) names.Add(NameOf(o));
+        }
+        catch { }
+        return names;
+    }
+
+    /* oldest first. A missing or broken file is an empty list; an entry that is not a look is left out */
+    public static List<object> MineList()
+    {
+        var list = new List<object>();
+        var all = FromJson(ReadOr(MinePath, "[]")) as object[];
+        if (all != null) foreach (object o in all)
+        {
+            Dictionary<string, object> p = Look(o as Dictionary<string, object>);
+            if (p != null && list.Count < MineMax) list.Add(p);
+        }
+        return list;
+    }
+
+    static void MineWrite(List<object> list)
+    {
+        Directory.CreateDirectory(Paths.Data);
+        string tmp = MinePath + ".tmp";
+        File.WriteAllText(tmp, Json(list));
+        if (File.Exists(MinePath)) File.Replace(tmp, MinePath, null); else File.Move(tmp, MinePath);
+    }
+
+    /* json = a look with a "name". Saving a name again (capitals do not count) replaces the old one */
+    public static List<object> MineSave(string json, List<string> builtIn)
+    {
+        if (json == null || json.Length > 2000) throw new InvalidOperationException("That is not a look that can be kept.");
+        Dictionary<string, object> p = Look(new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json));
+        if (p == null) throw new InvalidOperationException("That is not a look that can be kept. A name can have up to " + MineName + " letters.");
+        string name = (string)p["name"];
+        if (builtIn.Exists(delegate(string b) { return string.Equals(b, name, StringComparison.OrdinalIgnoreCase); }))
+            throw new InvalidOperationException("\"" + name + "\" is a built-in preset. Give yours another name.");
+        List<object> list = MineList();
+        list.RemoveAll(delegate(object q) { return string.Equals(NameOf(q), name, StringComparison.OrdinalIgnoreCase); });
+        if (list.Count >= MineMax) throw new InvalidOperationException("My presets is full (" + MineMax + "). Delete one first.");
+        list.Add(p); MineWrite(list);
+        return list;
+    }
+
+    public static List<object> MineForget(string name)
+    {
+        List<object> list = MineList();
+        if (list.RemoveAll(delegate(object q) { return NameOf(q) == name; }) > 0) MineWrite(list);
+        return list;
     }
 
     /* terminal windows that show the weather right now */
@@ -209,6 +307,8 @@ static class Picker
                 if (body is bool && (bool)body) MakeShortcut(); else File.Delete(Shortcut);
                 reply["shortcut"] = File.Exists(Shortcut);
             }
+            else if (cmd == "save") reply["mine"] = MineSave(body as string, BuiltInNames());        /* body = the look as JSON text, with its name */
+            else if (cmd == "forget") reply["mine"] = MineForget(body as string);                    /* body = the name */
             else throw new InvalidOperationException("?");
             reply["ok"] = true;
         }

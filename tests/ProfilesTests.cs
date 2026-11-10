@@ -350,6 +350,42 @@ static class ProfilesTests
             Check("real settings: tried some profiles", n > 0);
         }
 
+        /* ---- my own presets (Picker.MineSave / MineForget / MineList): their own file in the data folder ---- */
+        {
+            string mine = Path.Combine(Paths.Data, "my-presets.json");
+            var built = new List<string> { "Lava Lamp", "Aurora Night" };
+            const string plain = @"{""name"":""  My   Sea "",""weather"":""rain"",""extras"":[""fog""],""scene"":""ocean"",""sky"":""clear"",""amount"":200,""speed"":60,""brightness"":40,""wind"":-20,""fps"":30,""clock"":""real""}";
+            const string colour = @"{""name"":""Rainbow Lava"",""weather"":""off"",""extras"":[],""scene"":""lava"",""sky"":""off"",""amount"":300,""speed"":40,""brightness"":25,""wind"":10,""tintLayers"":[""scene""],""tintHue"":200,""rainbow"":true,""rainbowSpeed"":24}";
+            try { File.Delete(mine); } catch { }
+            Check("my presets: none at first", Picker.MineList().Count == 0);
+            List<object> l = Picker.MineSave(plain, built);
+            var first = (Dictionary<string, object>)l[0];
+            Check("my presets: saved, name tidied", l.Count == 1 && (string)first["name"] == "My Sea" && File.Exists(mine));
+            Check("my presets: only the fields of a look are kept", !first.ContainsKey("fps") && !first.ContainsKey("clock") && !first.ContainsKey("tintLayers") && (string)first["scene"] == "ocean");
+            l = Picker.MineSave(colour, built);
+            var second = (Dictionary<string, object>)Picker.MineList()[1];
+            Check("my presets: colour fields kept", l.Count == 2 && second.ContainsKey("tintLayers") && (bool)second["rainbow"] && Convert.ToInt32(second["rainbowSpeed"]) == 24 && Convert.ToInt32(second["tintHue"]) == 200);
+            l = Picker.MineSave(plain.Replace("My   Sea", "my sea").Replace("\"amount\":200", "\"amount\":90"), built);
+            Check("my presets: the same name replaces the old one", l.Count == 2 && (string)((Dictionary<string, object>)l[1])["name"] == "my sea" && Convert.ToInt32(((Dictionary<string, object>)l[1])["amount"]) == 90);
+            string before = File.ReadAllText(mine);
+            Check("my presets: a built-in name is refused", ThrowsInvalid(delegate { Picker.MineSave(colour.Replace("Rainbow Lava", "lava lamp"), built); }) && File.ReadAllText(mine) == before);
+            Check("my presets: no name is refused", ThrowsInvalid(delegate { Picker.MineSave(colour.Replace("Rainbow Lava", "   "), built); }));
+            Check("my presets: a name that is too long is refused", ThrowsInvalid(delegate { Picker.MineSave(colour.Replace("Rainbow Lava", new string('x', 29)), built); }));
+            Check("my presets: a look with a missing field is refused", ThrowsInvalid(delegate { Picker.MineSave(@"{""name"":""Half"",""weather"":""rain""}", built); }));
+            Check("my presets: text that is not a look is refused", Throws(delegate { Picker.MineSave("[1,2]", built); }) && Throws(delegate { Picker.MineSave(null, built); }) && File.ReadAllText(mine) == before);
+            Check("my presets: no half-written file is left", !File.Exists(mine + ".tmp"));
+            l = Picker.MineForget("Rainbow Lava");
+            Check("my presets: deleted by name", l.Count == 1 && Picker.MineList().Count == 1 && (string)((Dictionary<string, object>)l[0])["name"] == "my sea");
+            Check("my presets: deleting a name that is not there changes nothing", Picker.MineForget("Nobody").Count == 1 && Picker.MineForget(null).Count == 1);
+            for (int i = 0; i < 40; i++) { try { Picker.MineSave(colour.Replace("Rainbow Lava", "Look " + i), built); } catch (InvalidOperationException) { } }
+            Check("my presets: the list stops at 30", Picker.MineList().Count == 30);
+            File.WriteAllText(mine, "{ not json");
+            Check("my presets: a broken file reads as empty", Picker.MineList().Count == 0);
+            File.WriteAllText(mine, @"[{""name"":""Bad""},7,""x""," + colour + "]");
+            Check("my presets: entries that are not looks are left out", Picker.MineList().Count == 1);
+            File.Delete(mine);
+        }
+
         try { File.Delete(launcher); } catch { }
         Console.WriteLine(fails == 0 ? "\nALL PASSED" : "\n" + fails + " FAILED");
         return fails == 0 ? 0 : 1;
