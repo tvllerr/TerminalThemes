@@ -593,6 +593,30 @@ static class ProfilesTests
             File.Delete(mine);
         }
 
+        /* ---- the picker's sounds (Picker.SoundLoad / SoundSave): on or off and how loud, in a folder of their own ---- */
+        {
+            string snd = Picker.SoundPath;
+            Func<Dictionary<string, object>, bool, int, bool> is_ = delegate(Dictionary<string, object> s, bool on, int vol) { return s.Count == 2 && s["on"] is bool && (bool)s["on"] == on && s["vol"] is int && (int)s["vol"] == vol; };
+            Func<string, object> body = delegate(string json) { return new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(json); };
+            try { File.Delete(snd); } catch { }
+            Check("sounds: not straight in the data folder (the File Explorer watcher looks at its *.json)", !Picker.SameFolder(Path.GetDirectoryName(snd), Paths.Data) && snd.StartsWith(Paths.Data + "\\", StringComparison.OrdinalIgnoreCase));
+            Check("sounds: on and quiet when nothing is saved", is_(Picker.SoundLoad(), true, 35) && !File.Exists(snd));
+            Check("sounds: switched off, the volume stays", is_(Picker.SoundSave(body(@"{""on"":false}")), false, 35) && is_(Picker.SoundLoad(), false, 35) && File.Exists(snd));
+            Check("sounds: a new volume, still off", is_(Picker.SoundSave(body(@"{""vol"":80}")), false, 80) && is_(Picker.SoundLoad(), false, 80));
+            Check("sounds: both at once", is_(Picker.SoundSave(body(@"{""on"":true,""vol"":12.6}")), true, 13) && is_(Picker.SoundLoad(), true, 13));
+            Check("sounds: the volume is kept between 0 and 100", is_(Picker.SoundSave(body(@"{""vol"":900}")), true, 100) && is_(Picker.SoundSave(body(@"{""vol"":-4}")), true, 0));
+            string before = File.ReadAllText(snd);
+            Check("sounds: values of the wrong kind and other fields are ignored", is_(Picker.SoundSave(body(@"{""on"":""yes"",""vol"":""loud"",""path"":""C:\\x""}")), true, 0) && is_(Picker.SoundLoad(), true, 0) && !File.ReadAllText(snd).Contains("path"));
+            Check("sounds: a body that is not an object is refused and writes nothing", ThrowsInvalid(delegate { Picker.SoundSave(body("[1]")); }) && ThrowsInvalid(delegate { Picker.SoundSave(null); }) && ThrowsInvalid(delegate { Picker.SoundSave("on"); }) && File.ReadAllText(snd) == before);
+            Check("sounds: no half-written file is left", !File.Exists(snd + ".tmp"));
+            File.WriteAllText(snd, "{ not json");
+            Check("sounds: a broken file reads as on and quiet", is_(Picker.SoundLoad(), true, 35));
+            Check("sounds: and the next change repairs it", is_(Picker.SoundSave(body(@"{""vol"":50}")), true, 50) && is_(Picker.SoundLoad(), true, 50));
+            File.WriteAllText(snd, @"{""on"":0,""vol"":true}");
+            Check("sounds: a file with values of the wrong kind reads as on and quiet", is_(Picker.SoundLoad(), true, 35));
+            File.Delete(snd);
+        }
+
         try { File.Delete(launcher); } catch { }
         Console.WriteLine(fails == 0 ? "\nALL PASSED" : "\n" + fails + " FAILED");
         return fails == 0 ? 0 : 1;

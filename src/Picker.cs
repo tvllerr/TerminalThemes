@@ -148,9 +148,27 @@ static class Picker
             WindowStartupLocation = WindowStartupLocation.CenterScreen, Background = new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x11))
         };
         try { win.Icon = BitmapFrame.Create(new Uri(Path.Combine(Paths.App, "weather.ico"))); } catch { }
+        bool quiet = Environment.GetEnvironmentVariable("TERMINALTHEMES_TEST_QUIET") != null;      /* the developer's own tests: open behind every other window and leave the keyboard where it is */
+        if (quiet) win.ShowActivated = false;
         win.SourceInitialized += delegate                 /* dark title bar in the page's own colour (the colour needs Windows 11; older systems keep theirs) */
         {
             IntPtr h = new System.Windows.Interop.WindowInteropHelper(win).Handle; int on = 1, colour = 0x00111212;
+            if (quiet)
+            {
+                N.SetWindowLongPtr(h, -20, (IntPtr)((long)N.GetWindowLongPtr(h, -20) | 0x08000000L));                  /* never activated by itself */
+                N.SetWindowPos(h, (IntPtr)1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);                                     /* to the bottom of the pile; no move, no size, no activate */
+                IntPtr back = N.GetForegroundWindow();                                                                  /* and if it ends up in front all the same, the window that was there gets its place back at once */
+                var guard = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(25) };
+                guard.Tick += delegate
+                {
+                    IntPtr f = N.GetForegroundWindow();
+                    if (f != h) { if (f != IntPtr.Zero) back = f; return; }
+                    if (back != IntPtr.Zero && N.IsWindow(back)) N.SetForegroundWindow(back);
+                    N.SetWindowPos(h, (IntPtr)1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+                    Paths.Log("picker (quiet test): came to the front, sent back");
+                };
+                guard.Start();
+            }
             N.DwmSetWindowAttribute(h, 20, ref on, 4); N.DwmSetWindowAttribute(h, 35, ref colour, 4);
         };
         var web = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x12, 0x11) };
@@ -210,7 +228,7 @@ static class Picker
         {
             { "presets", FromJson(ReadOr(Paths.Presets, "{\"presets\":[]}")) }, { "current", FromJson(Config.CurrentText()) },
             { "bg", Wt.PreviewBackground(all) }, { "profiles", ProfileRows(all) }, { "terminal", Wt.Installs().Count > 0 },
-            { "win11", Wt.Windows11 }, { "shortcut", File.Exists(Shortcut) }, { "version", Paths.Version }, { "mine", MineList() }, { "explorer", Xp.Row(Xp.Load()) }, { "explorerLook", ExplorerLook() }
+            { "win11", Wt.Windows11 }, { "shortcut", File.Exists(Shortcut) }, { "version", Paths.Version }, { "mine", MineList() }, { "explorer", Xp.Row(Xp.Load()) }, { "explorerLook", ExplorerLook() }, { "sound", SoundLoad() }
         };
     }
 
@@ -318,6 +336,45 @@ static class Picker
         return list;
     }
 
+    /* ---- the picker's own sounds: on or off, and how loud (0..100). The file sits in a folder of its own: File Explorer's watcher
+            wakes for every *.json straight in the data folder, and this one is none of its business ---- */
+
+    const int SoundVol = 35;
+    public static string SoundPath { get { return Path.Combine(Path.Combine(Paths.Data, "picker"), "sound.json"); } }
+    static int Vol(object v)
+    {
+        double d = Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture);
+        return double.IsNaN(d) ? SoundVol : (int)Math.Round(Math.Max(0, Math.Min(100, d)));      /* a hand-edited NaN would slip through the clamp */
+    }
+
+    /* nothing saved, a broken file, a value of the wrong kind: on and quiet */
+    public static Dictionary<string, object> SoundLoad()
+    {
+        bool on = true; int vol = SoundVol; object v;
+        var d = FromJson(ReadOr(SoundPath, "")) as Dictionary<string, object>;
+        if (d != null)
+        {
+            if (d.TryGetValue("on", out v) && v is bool) on = (bool)v;
+            if (d.TryGetValue("vol", out v) && IsNum(v)) vol = Vol(v);
+        }
+        return new Dictionary<string, object> { { "on", on }, { "vol", vol } };
+    }
+
+    /* body = { on, vol }, either of them. Only these two are ever written, each of the right kind */
+    public static Dictionary<string, object> SoundSave(object body)
+    {
+        var b = body as Dictionary<string, object>; object v;
+        if (b == null) throw new InvalidOperationException("?");
+        Dictionary<string, object> s = SoundLoad();
+        if (b.TryGetValue("on", out v) && v is bool) s["on"] = v;
+        if (b.TryGetValue("vol", out v) && IsNum(v)) s["vol"] = Vol(v);
+        Directory.CreateDirectory(Path.GetDirectoryName(SoundPath));
+        string tmp = SoundPath + ".tmp";
+        File.WriteAllText(tmp, Json(s));
+        if (File.Exists(SoundPath)) File.Replace(tmp, SoundPath, null); else File.Move(tmp, SoundPath);
+        return s;
+    }
+
     /* terminal windows that show the weather right now */
     static int OpenCount()
     {
@@ -404,6 +461,7 @@ static class Picker
             }
             else if (cmd == "save") reply["mine"] = MineSave(body as string, BuiltInNames());        /* body = the look as JSON text, with its name */
             else if (cmd == "forget") reply["mine"] = MineForget(body as string);                    /* body = the name */
+            else if (cmd == "sound") reply["sound"] = SoundSave(body);                               /* body = { on, vol }, either of them */
             else throw new InvalidOperationException("?");
             reply["ok"] = true;
         }

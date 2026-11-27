@@ -182,6 +182,11 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
 .tank.mini { width: 58px; height: 30px; border-radius: 15px; flex: none; }
 .sw { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font: 600 13px var(--mono); color: var(--dim); transition: color .15s; }
 .sw:has(input:checked) { color: var(--fg); }
+.snd { display: inline-flex; align-items: center; gap: 12px; align-self: center; flex: none; }
+.snd .vol { width: 104px; height: 30px; border-radius: 15px; flex: none; transition: opacity .2s; }
+.snd .vol input[type=range]::-webkit-slider-runnable-track { height: 30px; }
+.snd .vol input[type=range]::-webkit-slider-thumb { width: 30px; height: 30px; }
+.snd.mute .vol { opacity: .45; }
 
 .go { position: sticky; bottom: 0; z-index: 5; order: 99; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-inline: -8px; padding: 12px 8px calc(12px + env(safe-area-inset-bottom, 0px));
   background: rgba(18,18,17,.6); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid rgba(235,219,178,.1); }
@@ -291,6 +296,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   <div class="head">
     <h1>Terminal Themes</h1>
     <p class="lead">Pick a look, then press <b>Apply to terminal</b>. Or switch <b>Live</b> on and every open themed terminal follows as you change things.</p>
+    <div class="snd" id="snd"></div>
     <p class="note" id="n-none" hidden>No terminal profile is themed yet. <button class="link" type="button" id="goterm">Switch one on</button> to see it behind your text.</p>
     <p class="note" id="n-noterm" hidden>Windows Terminal was not found on this PC. Terminal Themes draws behind Windows Terminal, so install that first (it is free in the Microsoft Store), then open this window again.</p>
     <p class="note" id="n-win10" hidden>This PC runs Windows 10. There the terminal can only be see-through with a blur, so the picture looks soft instead of sharp. Windows 11 shows it crisp.</p>
@@ -2331,6 +2337,8 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       for (n = 0; n < 6; n++) { s = sd[n]; dot(ax, [251, 241, 199], 0.4 + 0.4 * Math.sin(t * 2 + n), s[0] * aw, 1 + s[1] * (ah - 3)); }
       var ph = (t * 0.8) % 1.7;
       if (ph < 1) for (k = 0; k < 7; k++) dot(ax, [251, 241, 199], (1 - k / 7) * Math.sin(Math.PI * ph), aw * (0.1 + ph * 0.8) - k, 2 + ph * (ah - 6) - k * 0.5);
+    } else if (kind === 'sound') {                    /* volume: a row of level bars, taller the louder it is */
+      for (n = 0; n < 16; n++) { s = sd[n]; k = Math.max(1, Math.round((ah - 4) * (0.2 + 0.8 * v) * (0.45 + 0.55 * Math.abs(Math.sin(t * (2 + s[2] * 3) + n))))); dot(ax, [222, 245, 238], 0.8, 2 + n * (aw - 4) / 16, ah - 1 - k, 2, k); }
     }
   }
   function pill(m, w, h) { var r = h / 2; m.beginPath(); m.moveTo(r, 0.5); m.arcTo(w - 0.5, 0.5, w - 0.5, h - 0.5, r - 0.5); m.arcTo(w - 0.5, h - 0.5, 0.5, h - 0.5, r - 0.5); m.arcTo(0.5, h - 0.5, 0.5, 0.5, r - 0.5); m.arcTo(0.5, 0.5, w - 0.5, 0.5, r - 0.5); m.closePath(); }
@@ -2569,7 +2577,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     bt.appendChild(cvs); bt.appendChild(nm);
     var c = { m: m, bt: bt, box: bt, x: cvs.getContext('2d'), f: 0, shown: -1, on: false, hot: false };
     bt.addEventListener('click', function () { if (!c.on) pourAsk = true; applyMix(m); });   /* not the look on screen yet: it pours in, whatever differs */
-    bt.addEventListener('pointerenter', function () { c.hot = true; });
+    bt.addEventListener('pointerenter', function (e) { c.hot = true; if (e.pointerType === 'mouse') snd('hover'); });
     bt.addEventListener('pointerleave', function () { c.hot = false; });
     bt.addEventListener('focus', function () { c.hot = true; });
     bt.addEventListener('blur', function () { c.hot = false; });
@@ -2577,9 +2585,9 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       var w = document.createElement('div'), del = document.createElement('button'), delT = 0;
       w.className = 'cardw' + (m.fresh ? ' new' : ''); del.type = 'button'; del.className = 'del'; del.textContent = '\u00d7'; del.title = 'Delete this preset'; del.setAttribute('aria-label', 'Delete ' + m[0]);
       del.addEventListener('click', function () {
-        if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'delete?'; delT = setTimeout(function () { del.classList.remove('sure'); del.textContent = '\u00d7'; }, 2600); return; }
+        if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'delete?'; snd('ask'); delT = setTimeout(function () { del.classList.remove('sure'); del.textContent = '\u00d7'; }, 2600); return; }
         clearTimeout(delT);
-        post('forget', m[0]).then(function (r) { showMine(r.mine); say('Deleted "' + m[0] + '".'); }, oops);
+        post('forget', m[0]).then(function (r) { showMine(r.mine); snd('gone'); say('Deleted "' + m[0] + '".'); }, oops);
       });
       w.appendChild(bt); w.appendChild(del); c.box = w;
     }
@@ -2589,7 +2597,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
 
   /* talk to the helper on this PC */
   var statusEl = document.getElementById('status'), applyBtn = document.getElementById('apply'), statT = 0;
-  function say(t, bad) { statusEl.textContent = t; statusEl.className = bad ? 'bad' : ''; clearTimeout(statT); statMsg = true; if (!bad) statT = setTimeout(function () { statMsg = false; statusEl.textContent = ''; due(); }, 6000); }
+  function say(t, bad) { if (bad) snd('bad'); statusEl.textContent = t; statusEl.className = bad ? 'bad' : ''; clearTimeout(statT); statMsg = true; if (!bad) statT = setTimeout(function () { statMsg = false; statusEl.textContent = ''; due(); }, 6000); }
   /* the look on the screen is not the one the terminal has: a small light on Apply, and a quiet line while nothing else is being said. With Live on every change goes out by itself */
   function due() {
     if (!liveReady || !host) return;
@@ -2613,7 +2621,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   applyBtn.addEventListener('click', function () {
     var body = mixNow(), to = tgt();
     post(to === 'x' ? 'applyx' : 'apply', body).then(function (r) {
-      sent[to] = body; due();
+      sent[to] = body; due(); snd('apply');
       applyBtn.classList.remove('sent'); void applyBtn.offsetWidth; applyBtn.classList.add('sent');
       if (to === 'x') say(r.on ? 'Applied to File Explorer.' : 'Saved. Switch File Explorer on to see it.');
       else say((r.open ? 'Applied to ' + terms(r.open) + '.' : 'Saved. Open a themed terminal to see it.') + (xOn && !xOwn ? ' File Explorer has it too.' : ''));
@@ -2625,12 +2633,12 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   var winEl = document.getElementById('win'), tabT = document.getElementById('tabname'), tabX = document.getElementById('tabx'), onlyBtn = document.getElementById('xonly'), xSend = null;
   onlyBtn.addEventListener('click', function () {
     if (!xSend) return;
-    if (xOwn) { xSend({ own: false }, function () { return 'File Explorer shows the terminal\'s look again.'; }); return; }
+    if (xOwn) { snd('btn'); xSend({ own: false }, function () { return 'File Explorer shows the terminal\'s look again.'; }); return; }
     var body = mixNow();
     xSend({ own: true }).then(function (r) {             /* first it gets a look of its own (xState moves the controls over to it), then this look goes to it alone */
       if (!r || !xOwn) return;
       post('applyx', body).then(function (r2) {
-        sent.x = body; due();
+        sent.x = body; due(); snd('apply');
         applyBtn.classList.remove('sent'); void applyBtn.offsetWidth; applyBtn.classList.add('sent');
         say(r2.on ? 'Applied to File Explorer only. The terminal keeps its look.' : 'Saved for File Explorer only. Switch File Explorer on to see it.');
       }, oops);
@@ -2651,6 +2659,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
   }
   function showTab(x) {
     if (x === onX) return;
+    snd('tab');
     if (xOwn) work[tgt()] = mixNow();
     onX = x;
     winEl.classList.toggle('xp', x); tabT.classList.toggle('idle', x); tabX.classList.toggle('idle', !x);
@@ -2789,9 +2798,113 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     if (!name) return;
     if (PRESETS.some(function (m) { return m[0].toLowerCase() === low; })) { say('"' + name + '" is a built-in preset. Give yours another name.', true); return; }
     p = JSON.parse(mixNow()); delete p.fps; delete p.clock; p.name = name;          /* a preset is a look; smoothness and the clock stay as they are */
-    post('save', JSON.stringify(p)).then(function (r) { saveOpen(false); showMine(r.mine, name); say('Saved "' + name + '" to My presets.'); }, oops);
+    post('save', JSON.stringify(p)).then(function (r) { saveOpen(false); showMine(r.mine, name); snd('saved'); say('Saved "' + name + '" to My presets.'); }, oops);
   });
   if (TW && host) showMine(TW.mine); else saveBt.hidden = true;                    /* plain preview in a browser: nowhere to keep one */
+
+  /* ---------- sounds: short 8-bit blips for what you do in this window, made here note by note (there are no sound files).
+     Only a real press, key or drag makes one: loading a preset moves many controls at once, and those stay silent.
+     Two voices, as on an old console: one for the controls (a new sound cuts the one before it short) and one for the pour. ---------- */
+  var sndPlay = null;
+  function snd(name, p) { if (sndPlay) sndPlay(name, p); }
+  (function () {
+    var AC = window.AudioContext || window.webkitAudioContext, st = (TW && TW.sound) || { on: true, vol: 35 };
+    var ac = null, bus = null, out = null, woke = false, idleT = 0, saveT = 0, lastTick = 0, chans = { ui: [], pour: [] };
+    var C5 = 523.25, E5 = 659.25, G5 = 783.99, B5 = 987.77, C6 = 1046.5, E6 = 1318.51;
+    function level() { return Math.pow(st.vol / 100, 1.5) * 0.6; }
+    function ready() {
+      if (!AC || !woke || !st.on || !st.vol) return false;        /* woke: a browser only lets a page make sound once it has been pressed */
+      if (!ac) {
+        try { ac = new AC({ latencyHint: 'interactive' }); } catch (e) { AC = null; return false; }
+        bus = ac.createBiquadFilter(); bus.type = 'lowpass'; bus.frequency.value = 5200;       /* takes the sharp edge off the square waves */
+        out = ac.createGain(); out.gain.value = level(); bus.connect(out); out.connect(ac.destination);
+      }
+      if (ac.state === 'suspended') ac.resume();
+      clearTimeout(idleT); idleT = setTimeout(function () { if (ac.state === 'running') ac.suspend(); }, 2500);   /* asleep between sounds: an open sound line costs a little all the time */
+      return true;
+    }
+    function cut(ch) {
+      var now = ac.currentTime, l = chans[ch], i;
+      for (i = 0; i < l.length; i++) {
+        try { l[i].e.gain.cancelScheduledValues(now); l[i].e.gain.setValueAtTime(l[i].e.gain.value, now); l[i].e.gain.linearRampToValueAtTime(0, now + 0.006); l[i].o.stop(now + 0.01); } catch (e) { }
+      }
+      l.length = 0;
+    }
+    /* one note: voice, wave, pitch in Hz (or [from, to] for a slide), start in seconds from now, length in seconds, loudness 0..1 */
+    function note(ch, type, f, at, len, g) {
+      var o = ac.createOscillator(), e = ac.createGain(), t = ac.currentTime + 0.01 + at, v = { o: o, e: e };
+      o.type = type;
+      if (f.length) { o.frequency.setValueAtTime(f[0], t); o.frequency.exponentialRampToValueAtTime(f[1], t + len); } else o.frequency.setValueAtTime(f, t);
+      e.gain.value = 0; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g, t + 0.003);
+      if (len > 0.12) e.gain.exponentialRampToValueAtTime(0.0001, t + len);                    /* a long note rings out */
+      else { e.gain.setValueAtTime(g, t + len - 0.008); e.gain.linearRampToValueAtTime(0, t + len); }
+      o.connect(e); e.connect(bus); o.start(t); o.stop(t + len + 0.01);
+      o.onended = function () { e.disconnect(); var l = chans[ch], i = l.indexOf(v); if (i >= 0) l.splice(i, 1); };
+      chans[ch].push(v);
+    }
+    function run(list, last, g) { list.forEach(function (f, i) { note('ui', 'square', f, i * last[0], i < list.length - 1 ? last[0] : last[1], g); }); }   /* notes one after the other; the last one is held */
+    var SOUNDS = {
+      hover: function () { note('ui', 'square', 1568, 0, 0.022, 0.09); },                      /* the pointer comes onto a preset card */
+      tick: function (p) { note('ui', 'square', 330 * Math.pow(3, clamp(p)), 0, 0.026, 0.2); },   /* a slider moves: higher to the right */
+      chip: function () { run([E5, B5], [0.045, 0.06], 0.26); },
+      on: function () { run([C5, G5], [0.05, 0.075], 0.26); },
+      off: function () { run([G5, C5], [0.05, 0.075], 0.22); },
+      btn: function () { note('ui', 'square', 587.33, 0, 0.05, 0.24); },
+      tab: function () { note('ui', 'triangle', 880, 0, 0.04, 0.5); note('ui', 'triangle', 1174.66, 0.045, 0.06, 0.5); },
+      pick: function () { run([C5, E5, G5], [0.05, 0.16], 0.26); },                           /* a preset card */
+      apply: function () { run([B5, E6], [0.075, 0.36], 0.28); },                              /* it reached the terminal: the coin */
+      saved: function () { run([C5, E5, G5, C6], [0.07, 0.3], 0.26); },
+      ask: function () { run([392, 329.63], [0.09, 0.11], 0.26); },                            /* "delete?" */
+      gone: function () { note('ui', 'square', [660, 110], 0, 0.2, 0.26); },
+      bad: function () { note('ui', 'square', 130.81, 0, 0.09, 0.32); note('ui', 'square', 130.81, 0.13, 0.11, 0.32); },
+      pour: function () {                                                                      /* bubbles that climb while the tank fills */
+        for (var i = 0, f; i < 9; i++) { f = 262 * Math.pow(3, i / 8); note('pour', 'triangle', [f, f * 1.5], 0.22 + i * 0.145 + Math.random() * 0.04, 0.07, 0.22); }
+      }
+    };
+    sndPlay = function (name, p) {
+      var now = performance.now();
+      if (name === 'tick') { if (now - lastTick < 45) return; lastTick = now; }
+      if (name === 'hover' && chans.ui.length) return;                                         /* never over another sound */
+      if (!SOUNDS[name] || !ready()) return;
+      cut(name === 'pour' ? 'pour' : 'ui');
+      SOUNDS[name](p);
+    };
+    document.addEventListener('pointerdown', function () { woke = true; }, true);
+    document.addEventListener('keydown', function () { woke = true; }, true);
+
+    /* its own two controls, made here so the code for the look's switches and sliders never sees them */
+    var box = document.getElementById('snd'), lab = document.createElement('label'), t1 = document.createElement('span'), sw = document.createElement('input'),
+        t2 = document.createElement('span'), vol = document.createElement('input');
+    lab.className = 'sw'; lab.title = 'Short blips when you press things in this window'; t1.className = 'tank mini'; t1.setAttribute('data-tank', 'live');
+    sw.type = 'checkbox'; sw.checked = !!st.on;
+    t1.appendChild(sw); lab.appendChild(t1); lab.appendChild(document.createTextNode('Sounds'));
+    t2.className = 'tank vol'; t2.setAttribute('data-tank', 'sound'); t2.title = 'How loud the sounds are';
+    vol.type = 'range'; vol.min = '0'; vol.max = '100'; vol.step = '5'; vol.value = String(st.vol); vol.setAttribute('aria-label', 'Sound volume');
+    t2.appendChild(vol); box.appendChild(lab); box.appendChild(t2);
+    makeTank(t1); makeTank(t2);
+    function keep() { clearTimeout(saveT); saveT = setTimeout(function () { post('sound', { on: st.on, vol: st.vol }).then(null, function () { }); }, 250); }   /* remembered for next time; a plain preview in a browser has nowhere to keep it */
+    function show() { box.classList.toggle('mute', !st.on); if (out) out.gain.setTargetAtTime(level(), ac.currentTime, 0.01); }
+    sw.addEventListener('change', function () { st.on = sw.checked; show(); keep(); redraw(); if (st.on) snd('on'); else if (ac) { cut('ui'); cut('pour'); } });
+    vol.addEventListener('input', function () { st.vol = +vol.value; show(); keep(); redraw(); snd('tick', st.vol / 100); });
+    show();
+
+    /* what you do with the look's controls. isTrusted = you did it, not the page */
+    document.addEventListener('change', function (e) {
+      var el = e.target;
+      if (!e.isTrusted || !el || el.tagName !== 'INPUT' || el === sw) return;
+      if (el.type === 'radio') snd('chip'); else if (el.type === 'checkbox') snd(el.checked ? 'on' : 'off');
+    }, true);
+    document.addEventListener('input', function (e) {
+      var el = e.target;
+      if (e.isTrusted && el && el.tagName === 'INPUT' && el.type === 'range' && el !== vol) snd('tick', (el.value - el.min) / (el.max - el.min));
+    }, true);
+    document.addEventListener('click', function (e) {
+      var b = e.isTrusted && e.target && e.target.closest && e.target.closest('button');
+      if (!b || b.disabled) return;
+      if (b.classList.contains('card')) snd('pick');
+      else if (b.id !== 'apply' && b.id !== 'xonly' && !b.classList.contains('del')) snd('btn');      /* those three answer with a sound of their own */
+    }, true);
+  })();
 
   /* the controls' scroll bar: a glass tube; the air bubble in it shows where you are and can be dragged */
   (function () {
@@ -2919,7 +3032,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     function stop() { t0 = -1; pouring = false; drops.length = bubs.length = 0; }
     function start(t) {
       old.width = fresh.width = cv.width; old.height = fresh.height = cv.height; ox.drawImage(last, 0, 0);   /* what is on screen now is the old look */
-      t0 = tPrev = t; tEnd = 0; hit = false; pouring = true; drops.length = bubs.length = 0;
+      t0 = tPrev = t; tEnd = 0; hit = false; pouring = true; drops.length = bubs.length = 0; snd('pour');
       sxc = Math.round(cv.width * (0.36 + Math.random() * 0.28)) + 0.5;                                      /* where the stream comes down */
     }
     function edge(w, y0) {                                    /* the water line as a path, closed along the top (y0 = 0) or the bottom */
