@@ -2859,6 +2859,30 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       bad: function () { note('ui', 'square', 130.81, 0, 0.09, 0.32); note('ui', 'square', 130.81, 0.13, 0.11, 0.32); },
       pour: function () {                                                                      /* bubbles that climb while the tank fills */
         for (var i = 0, f; i < 9; i++) { f = 262 * Math.pow(3, i / 8); note('pour', 'triangle', [f, f * 1.5], 0.22 + i * 0.145 + Math.random() * 0.04, 0.07, 0.22); }
+      },
+      /* the entrances, each timed to its picture; they play on the pour's voice */
+      'in-burn': function () {                                                                 /* a low whoosh, and the crackle thinning out */
+        note('pour', 'triangle', [82, 165], 0.05, 1.3, 0.2);
+        for (var i = 0; i < 16; i++) note('pour', 'square', 70 + Math.random() * 190, 0.05 + 1.35 * Math.pow(i / 16, 0.8) + Math.random() * 0.03, 0.014 + Math.random() * 0.02, 0.2);
+      },
+      'in-train': function () {                                                                /* the horn, then wheels over the rail joints */
+        note('pour', 'square', [415, 392], 0, 0.3, 0.1); note('pour', 'square', [311, 294], 0, 0.3, 0.1);
+        for (var i = 0; i < 5; i++) { note('pour', 'square', 98, 0.32 + i * 0.2, 0.03, 0.24); note('pour', 'square', 82, 0.39 + i * 0.2, 0.03, 0.2); }
+      },
+      'in-code': function () {                                                                 /* data trickling down */
+        for (var i = 0, s = [1568, 1318.51, 1046.5, 880, 783.99, 659.25, 523.25, 440]; i < 18; i++) note('pour', 'square', s[Math.min(7, Math.floor(i / 3 + Math.random() * 2))], i * 0.07, 0.035, 0.13);
+      },
+      'in-neon': function () {                                                                 /* the tube buzzes each time it catches, then a ping as it holds */
+        [[0.07, 0.11], [0.17, 0.19], [0.25, 0.33], [0.37, 0.4], [0.46, 0.62]].forEach(function (b) { note('pour', 'sawtooth', 110, b[0] * 1.3, (b[1] - b[0]) * 1.3, 0.2); });
+        note('pour', 'sawtooth', [110, 112], 0.86, 0.4, 0.18); note('pour', 'triangle', 1760, 0.86, 0.3, 0.25);
+      },
+      'in-frost': function () {                                                                /* ice tinkling as it grows, three falling notes as it clears */
+        for (var i = 0; i < 12; i++) note('pour', 'triangle', 1800 + Math.random() * 2400, 0.04 + i * 0.07 + Math.random() * 0.03, 0.05, 0.16);
+        [2093, 1567.98, 1318.51].forEach(function (f, n) { note('pour', 'triangle', f, 0.9 + n * 0.12, 0.3, 0.14); });
+      },
+      'in-flash': function () {                                                                /* a tick for the first flash, the crack, the rumble rolling away */
+        note('pour', 'square', [1400, 200], 0.1, 0.05, 0.16); note('pour', 'square', [2200, 70], 0.41, 0.14, 0.34);
+        for (var i = 0; i < 7; i++) note('pour', 'triangle', [50 + Math.random() * 40, 38 + Math.random() * 14], 0.5 + i * 0.09 + Math.random() * 0.05, 0.35, 0.3);
       }
     };
     sndPlay = function (name, p) {
@@ -2866,7 +2890,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       if (name === 'tick') { if (now - lastTick < 45) return; lastTick = now; }
       if (name === 'hover' && chans.ui.length) return;                                         /* never over another sound */
       if (!SOUNDS[name] || !ready()) return;
-      cut(name === 'pour' ? 'pour' : 'ui');
+      cut(name === 'pour' || name.slice(0, 3) === 'in-' ? 'pour' : 'ui');
       SOUNDS[name](p);
     };
     document.addEventListener('pointerdown', function () { woke = true; }, true);
@@ -3029,10 +3053,13 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     var DUR = 1700, HIT = 0.13, CUT = 0.6, FULL = 0.9;        /* how long in ms; then, as parts of that: the stream lands, the tap closes, the tank is full */
     var key = '', t0 = -1, tPrev = 0, tEnd = 0, sxc = 0, hit = false, sy = [], drops = [], bubs = [];
     function ease(v) { v = clamp(v); return v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2; }      /* slow, fast, slow */
-    function stop() { t0 = -1; pouring = false; drops.length = bubs.length = 0; }
+    function stop() { t0 = -1; pouring = false; drops.length = bubs.length = parts.length = 0; }
     function start(t) {
       old.width = fresh.width = cv.width; old.height = fresh.height = cv.height; ox.drawImage(last, 0, 0);   /* what is on screen now is the old look */
-      t0 = tPrev = t; tEnd = 0; hit = false; pouring = true; drops.length = bubs.length = 0; snd('pour');
+      t0 = tPrev = t; tEnd = 0; hit = false; pouring = true; drops.length = bubs.length = parts.length = 0;
+      ent = (S.scene !== 'none' ? BYSCENE[S.scene] : BYWEATHER[S.kind]) || null;                             /* its own entrance, or the water */
+      if (ent) { grid(); ent.init(); }
+      snd(ent ? ent.snd : 'pour');
       sxc = Math.round(cv.width * (0.36 + Math.random() * 0.28)) + 0.5;                                      /* where the stream comes down */
     }
     function edge(w, y0) {                                    /* the water line as a path, closed along the top (y0 = 0) or the bottom */
@@ -3113,12 +3140,213 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       }
       cx.restore();
     }
+
+    /* ---------- entrances: a look that has one of its own comes in that way, in place of the water. Found by its scene, or by its weather when it has no scene.
+       Each one has: ms (how long), snd (its sound), init (once, at the start) and draw (every frame: p runs 0..1, dt in seconds, t in ms).
+       When draw is called the canvas holds the new look; draw puts the old look back wherever the new one has not arrived yet.
+       They all work in art pixels, like the scenes, so they look the same in the pixel and the smooth style. ---------- */
+    var ent = null, aw = 0, ah = 0, F = null, F2 = null, md = null, gd = null, parts = [], bits = [];
+    var mk = document.createElement('canvas'), gl = document.createElement('canvas'), mx = mk.getContext('2d'), gx = gl.getContext('2d');
+    function grid() {                                         /* the art-pixel sheets: which pixels still show the old look (md), and a glow over everything (gd) */
+      var w = Math.ceil(cv.width / g), h = Math.ceil(cv.height / g);
+      if (w !== aw || h !== ah || !F) { aw = mk.width = gl.width = w; ah = mk.height = gl.height = h; md = mx.createImageData(w, h); gd = gx.createImageData(w, h); F = new Float32Array(w * h); F2 = new Float32Array(w * h); }
+    }
+    function vn(x, y, s) {                                    /* soft noise, 0..1 */
+      var xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, a = xi * 12.9898 + yi * 78.233 + s;
+      fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      return (hash(a) * (1 - fx) + hash(a + 12.9898) * fx) * (1 - fy) + (hash(a + 78.233) * (1 - fx) + hash(a + 91.2228) * fx) * fy;
+    }
+    function lay() {                                          /* the old look back where md says so, then the glow */
+      var w = aw * g, h = ah * g;
+      mx.putImageData(md, 0, 0); gx.putImageData(gd, 0, 0);
+      nx.imageSmoothingEnabled = false; nx.clearRect(0, 0, fresh.width, fresh.height); nx.drawImage(old, 0, 0);
+      nx.globalCompositeOperation = 'destination-in'; nx.drawImage(mk, 0, 0, aw, ah, 0, 0, w, h); nx.globalCompositeOperation = 'source-over';
+      cx.globalCompositeOperation = 'destination-out'; cx.drawImage(mk, 0, 0, aw, ah, 0, 0, w, h); cx.globalCompositeOperation = 'source-over';
+      cx.drawImage(fresh, 0, 0); cx.drawImage(gl, 0, 0, aw, ah, 0, 0, w, h);
+    }
+    function art() { cx.setTransform(g, 0, 0, g, 0, 0); }     /* from here on: art pixels */
+    function ink(c, a) { cx.fillStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+    function oldAt(x, y, w, h) { if (w > 0 && h > 0) { cx.clearRect(x, y, w, h); cx.drawImage(old, x * g, y * g, w * g, h * g, x, y, w, h); } }   /* the old look back into this box */
+    function shade(c, a) { cx.globalCompositeOperation = 'source-atop'; ink(c, a); cx.fillRect(0, 0, aw, ah); cx.globalCompositeOperation = 'source-over'; }   /* darkens what is drawn, leaves the see-through parts alone */
+
+    /* Campfire: the old look burns away like paper, from the fire upwards. A charred rim, a glowing edge, sparks. */
+    var burn = { ms: 1600, snd: 'in-burn',
+      init: function () {
+        var x0 = aw * (0.34 + Math.random() * 0.32), s = Math.random() * 50, m = 0, x, y, i, v;
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) {
+          v = Math.sqrt((x - x0) * (x - x0) + (ah + 3 - y) * (ah + 3 - y) * 0.6) / aw + vn(x / 9, y / 9, s) * 0.16 + vn(x / 3, y / 3, s + 7) * 0.05;
+          F[i] = v; if (v > m) m = v;
+        }
+        for (i = 0; i < F.length; i++) F[i] /= m;             /* F: when the fire reaches this pixel, 0..1 */
+      },
+      draw: function (p, dt) {
+        var f = 1.16 * Math.pow(p, 1.15) - 0.03, M = md.data, G = gd.data, n = F.length, i, j, d, a, o;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          d = F[i] - f; M[j + 3] = d > 0 ? 255 : 0;
+          if (d > 0.07 || d < -0.09) { G[j + 3] = 0; continue; }
+          if (d > 0.012) { G[j] = 20; G[j + 1] = 9; G[j + 2] = 5; G[j + 3] = 235 * (1 - (d - 0.012) / 0.058); }                                  /* charred, just ahead of the fire */
+          else if (d > -0.012) {                                                                                                                /* the burning edge */
+            G[j] = 255; G[j + 1] = 222; G[j + 2] = 120; G[j + 3] = 255;
+            if (Math.random() < 0.005) parts.push({ x: i % aw, y: Math.floor(i / aw), vx: (Math.random() - 0.5) * 12, vy: -(0.2 + Math.random() * 0.5) * ah, l: 0.35 + Math.random() * 0.55 });
+          } else { a = 1 - (-d - 0.012) / 0.078; G[j] = 250; G[j + 1] = 90 + 90 * a; G[j + 2] = 30; G[j + 3] = 210 * a * a * (0.7 + 0.3 * Math.random()); }   /* embers dying down behind it */
+        }
+        lay(); art();
+        for (i = parts.length - 1; i >= 0; i--) {             /* sparks */
+          o = parts[i]; o.l -= dt; if (o.l <= 0) { parts.splice(i, 1); continue; }
+          o.x += (o.vx + Math.sin(o.l * 19 + i) * 9) * dt; o.y += o.vy * dt;
+          ink([255, 196, 84], Math.min(1, o.l * 2.5).toFixed(2)); cx.fillRect(Math.round(o.x), Math.round(o.y), 1, 1);
+        }
+      } };
+
+    /* Night train: a train rushes past close by, left to right as in the scene. The old look is ahead of it, the new one behind. */
+    var rail = { ms: 1500, snd: 'in-train',
+      init: function () { },
+      draw: function (p) {
+        var L = Math.round(aw * 1.2), nose = Math.round(p * (aw + L + 16)) - 2, tail = nose - L, car = Math.max(36, Math.round(aw * 0.36));
+        var top = Math.round(ah * 0.07), wy = Math.round(ah * 0.25), wh = Math.max(4, Math.round(ah * 0.24)), un = Math.round(ah * 0.8), ww = Math.max(6, Math.round(car * 0.14)), n, a, b, x, y, q;
+        art(); oldAt(Math.max(0, nose), 0, aw - Math.max(0, nose), ah);
+        for (n = 0; n * car < L; n++) {
+          b = nose - n * car; a = Math.max(tail, b - car + 3);                      /* one car, and the gap behind it: the new look flashes through */
+          if (n === 0) b -= 9;
+          if (b <= 0 || a >= aw || b <= a) continue;
+          ink([24, 24, 32], 1); cx.fillRect(a, top, b - a, ah - top);
+          ink([46, 44, 54], 1); cx.fillRect(a, top, b - a, 2);                      /* roof */
+          ink([10, 10, 16], 1); cx.fillRect(a, un, b - a, ah - un);                 /* under the floor */
+          ink([62, 60, 70], 1); cx.fillRect(a, un - 1, b - a, 1);
+          ink([204, 36, 29], 1); cx.fillRect(a, wy + wh + 3, b - a, 2);             /* a red band under the windows */
+          if (b - a > 30) for (q = 0; q < 2; q++) {                                 /* wheels at both ends */
+            x = q ? b - 19 : a + 5; ink([34, 34, 44], 1); cx.fillRect(x, un + 2, 14, ah - un - 4);
+            ink([78, 76, 88], 1); cx.fillRect(x + 1, ah - 6, 5, 4); cx.fillRect(x + 8, ah - 6, 5, 4);
+          }
+          for (x = a + 5 + (n === 0 ? 0 : 1); x + ww <= b - (n === 0 ? ww + 6 : 4); x += ww + 4) {
+            ink([250, 200, 110], 1); cx.fillRect(x, wy, ww, wh); ink([255, 236, 170], 1); cx.fillRect(x, wy, ww, 2); ink([196, 134, 60], 1); cx.fillRect(x, wy + wh - 1, ww, 1);
+          }
+          if (n === 0) {                                                            /* the engine: a sloped front, the driver's window, the lamp and its beam */
+            for (y = top + 4, q = 3; y < ah; y += 2, q = Math.min(9, q + 1)) { ink(y >= un ? [10, 10, 16] : [24, 24, 32], 1); cx.fillRect(b, y, q, 2); }
+            ink([180, 226, 240], 1); cx.fillRect(b - ww - 1, wy, ww, wh - 2);
+            ink([255, 244, 200], 1); cx.fillRect(b + 7, un - 6, 2, 3);
+            ink([251, 241, 199], 0.2); cx.fillRect(b + 9, un - 7, Math.round(aw * 0.3), 5); ink([251, 241, 199], 0.22); cx.fillRect(b + 9, un - 6, Math.round(aw * 0.2), 3);
+          }
+        }
+        if (tail > 0) for (n = 0; n < 7; n++) {                                     /* the air it drags along */
+          q = hash(n * 3.1 + 2); ink([251, 241, 199], 0.16); cx.fillRect(tail - 5 - Math.round(q * 26) - Math.round(aw * 0.12), Math.round(hash(n * 7.7) * ah), Math.round(aw * 0.12), 1);
+        }
+      } };
+
+    /* Code rain: the scene's own falling glyphs wipe the old look away, column after column. */
+    var cols = { ms: 1400, snd: 'in-code',
+      init: function () { bits.length = 0; for (var n = 0; n * 3 < aw; n++) bits.push([Math.random() * 0.42, 0.4 + Math.random() * 0.15]); },   /* each column: when it starts, how long it takes */
+      draw: function (p) {
+        var rows = Math.ceil(ah / 2) + 9, n, x, hd, y, e;
+        art();
+        for (n = 0; n < bits.length; n++) {
+          x = n * 3; hd = Math.floor((p - bits[n][0]) / bits[n][1] * rows);
+          if (hd < 0) { oldAt(x, 0, 3, ah); continue; }
+          oldAt(x, hd * 2 + 1, 3, ah - hd * 2 - 1);
+          for (y = 0; y < 8; y++) {
+            e = hd - y; if (e < 0 || e * 2 >= ah) continue;
+            ink(y === 0 ? [251, 241, 199] : y < 3 ? [184, 187, 38] : [152, 151, 26], y === 0 ? 1 : (1 - y / 9).toFixed(2));
+            cx.fillRect(x + (hash(n * 7 + e) < 0.5 ? 0 : 1), e * 2, hash(n * 3 + e * 13) < 0.6 ? 2 : 1, 1);
+          }
+        }
+      } };
+
+    /* Neon street: the lights go out, the new sign stutters on, strip by strip, then holds with a buzz. */
+    var NEON = [[0.07, 0.11, 1], [0.17, 0.19, 1], [0.25, 0.33, 2], [0.37, 0.4, 1], [0.46, 0.62, 2], [0.66, 1, 2]];   /* lit from..to: 1 = a few strips, 2 = all of it */
+    var neon = { ms: 1300, snd: 'in-neon',
+      init: function () { bits.length = 0; for (var i = 0; i < 9; i++) bits.push([Math.random(), 0.08 + Math.random() * 0.2, Math.random() < 0.5 ? -2 : 2]); },
+      draw: function (p, dt, t) {
+        var on = 0, k = -1, i, b, y, hh, a;
+        for (i = 0; i < NEON.length; i++) if (p >= NEON[i][0] && p < NEON[i][1]) { on = NEON[i][2]; k = i; }
+        nx.clearRect(0, 0, fresh.width, fresh.height); nx.drawImage(cv, 0, 0);          /* the new look, kept for the strips */
+        art(); cx.globalAlpha = 1;
+        if (on === 2) {                                                                 /* all of it, in the tube's own light */
+          a = k === 5 ? 0.14 * (1 - (p - 0.66) / 0.34) * (0.65 + 0.35 * Math.sin(t * 0.08)) : 0.14;
+          cx.globalCompositeOperation = 'lighter'; ink(k % 2 ? [60, 220, 255] : [255, 60, 170], a.toFixed(3)); cx.fillRect(0, 0, aw, ah); cx.globalCompositeOperation = 'source-over';
+          return;
+        }
+        if (p < 0.25) oldAt(0, 0, aw, ah);                                              /* dark: the old look until the sign has lit once, the new one after that */
+        shade([6, 4, 14], (p < 0.07 ? 0.8 * p / 0.07 : 0.8).toFixed(3));
+        if (on === 1) for (i = 0; i < 3; i++) {
+          b = bits[(k * 3 + i) % 9]; hh = Math.max(2, Math.round(b[1] * ah)); y = Math.round(b[0] * (ah - hh));
+          cx.clearRect(0, y, aw, hh); cx.drawImage(fresh, 0, y * g, aw * g, hh * g, b[2], y, aw, hh);                      /* a strip of the new look, knocked a little sideways */
+          cx.globalCompositeOperation = 'lighter'; ink(i % 2 ? [60, 220, 255] : [255, 60, 170], 0.16); cx.fillRect(0, y, aw, hh); cx.globalCompositeOperation = 'source-over';
+        }
+      } };
+
+    /* Snow, Blizzard: frost creeps in from the edges over the old look, then clears from the middle to show the new one. */
+    var frost = { ms: 1700, snd: 'in-frost',
+      init: function () {
+        var s = Math.random() * 50, m = 0, m2 = 0, half = Math.min(aw, ah) / 2, x, y, i, v;
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) {
+          v = Math.min(x, aw - 1 - x, y, ah - 1 - y) / half * 0.62 + Math.abs(vn(x / 7, y / 7, s) - 0.5) * 0.5 + vn(x / 2, y / 2, s + 3) * 0.1; F[i] = v; if (v > m) m = v;
+          v = Math.sqrt(Math.pow((x - aw / 2) / aw, 2) + Math.pow((y - ah / 2) / ah, 2)) + vn(x / 8, y / 8, s + 9) * 0.2 + vn(x / 2.5, y / 2.5, s + 5) * 0.05; F2[i] = v; if (v > m2) m2 = v;
+        }
+        for (i = 0; i < F.length; i++) { F[i] /= m; F2[i] /= m2; }                     /* F: when the frost gets here. F2: when it clears again */
+      },
+      draw: function (p, dt, t) {
+        var fg = p / 0.48, fc = (p - 0.42) / 0.52, tw = Math.floor(t / 110), M = md.data, G = gd.data, n = F.length, i, j, c, a, sp;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          c = F2[i] - fc;
+          if (c <= 0) {                                                                 /* clear: the new look, a wet bright rim where the frost is going */
+            M[j + 3] = 0;
+            if (c > -0.04) { G[j] = 236; G[j + 1] = 250; G[j + 2] = 255; G[j + 3] = 190 * (1 + c / 0.04); } else G[j + 3] = 0;
+            continue;
+          }
+          M[j + 3] = 255; a = fg - F[i];
+          if (a <= 0) { G[j + 3] = 0; continue; }
+          sp = hash(i * 0.731 + tw) < 0.012;                                           /* crystals catch the light */
+          G[j] = sp ? 255 : 206; G[j + 1] = sp ? 255 : 232; G[j + 2] = sp ? 255 : 250;
+          G[j + 3] = sp ? 255 : a < 0.035 ? 235 : 80 + 95 * Math.min(1, a / 0.3);      /* the growing tips are the brightest; the old look stays a ghost under the ice */
+        }
+        lay();
+      } };
+
+    /* Thunderstorm: the sky darkens, a first flash, then the big one. When the eyes recover, the new look is there. */
+    function bolt() {
+      var x = aw * (0.2 + Math.random() * 0.6), end = ah * (0.62 + Math.random() * 0.33), dx = 0, fork = Math.floor(end * (0.3 + Math.random() * 0.3)), fx = 0, fd = Math.random() < 0.5 ? -1 : 1, pts = [], y;
+      for (y = 0; y < end; y++) {
+        if (y % 3 === 0) dx = (Math.random() - 0.5) * 3.4;
+        x += dx; pts.push([Math.round(x), y]);
+        if (y === fork) fx = x;
+        if (y > fork && y < fork + ah * 0.22) { fx += fd * (0.6 + Math.random() * 1.2); pts.push([Math.round(fx), y]); }
+      }
+      return pts;
+    }
+    function strike(pts) {
+      var i;
+      ink([150, 190, 255], 0.4); for (i = 0; i < pts.length; i++) cx.fillRect(pts[i][0] - 1, pts[i][1], 4, 1);
+      ink([255, 255, 255], 1); for (i = 0; i < pts.length; i++) cx.fillRect(pts[i][0], pts[i][1], 2, 1);
+    }
+    var flash = { ms: 1200, snd: 'in-flash',
+      init: function () { bits.length = 0; bits.push(bolt(), bolt()); },
+      draw: function (p) {
+        var a = (p >= 0.08 ? 0.6 * Math.exp(-(p - 0.08) / 0.05) : 0) + (p >= 0.34 ? Math.exp(-(p - 0.34) / 0.1) : 0) + (p >= 0.52 ? 0.4 * Math.exp(-(p - 0.52) / 0.06) : 0);
+        art();
+        if (p < 0.34) { oldAt(0, 0, aw, ah); shade([8, 10, 24], (0.4 * clamp(p / 0.08)).toFixed(3)); }
+        ink([232, 242, 255], Math.min(1, a).toFixed(3)); cx.fillRect(0, 0, aw, ah);
+        if (p >= 0.08 && p < 0.15) strike(bits[0]);
+        if ((p >= 0.34 && p < 0.45) || (p >= 0.52 && p < 0.56)) strike(bits[1]);
+      } };
+
+    var BYSCENE = { campfire: burn, train: rail, code: cols, neon: neon }, BYWEATHER = { snow: frost, blizzard: frost, thunder: flash };
+
+    function enter(t) {
+      var w = cv.width, h = cv.height, p = (t - t0) / ent.ms, dt = Math.min((t - tPrev) / 1000, 0.1);
+      tPrev = t;
+      if (p >= 1 || old.width !== w || old.height !== h) { stop(); return; }
+      cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; cx.imageSmoothingEnabled = false;
+      ent.draw(p, dt, t);
+      cx.restore();
+      lx.clearRect(0, 0, w, h); lx.drawImage(cv, 0, 0);                           /* a change in mid-entrance starts from this picture */
+    }
+
     return function (t) {
       var k = S.kind + '|' + S.scene + '|' + S.sky, w = cv.width, h = cv.height;
       if (last.width !== w || last.height !== h) { last.width = w; last.height = h; stop(); }
       else if (key && (k !== key || pourAsk) && !still) start(t);
       key = k; pourAsk = false;
-      if (t0 >= 0) pour(t);
+      if (t0 >= 0) { if (ent) enter(t); else pour(t); }
       if (t0 < 0) { lx.clearRect(0, 0, w, h); lx.drawImage(cv, 0, 0); }
       if (still || ambN++ % 3 === 0) { ax.clearRect(0, 0, 48, 30); ax.filter = 'blur(2.6px) saturate(1.7) brightness(1.15)'; ax.drawImage(cv, 0, 0, 48, 30); }   /* blurred while tiny: costs next to nothing */
     };
