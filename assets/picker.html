@@ -2883,6 +2883,82 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       'in-flash': function () {                                                                /* a tick for the first flash, the crack, the rumble rolling away */
         note('pour', 'square', [1400, 200], 0.1, 0.05, 0.16); note('pour', 'square', [2200, 70], 0.41, 0.14, 0.34);
         for (var i = 0; i < 7; i++) note('pour', 'triangle', [50 + Math.random() * 40, 38 + Math.random() * 14], 0.5 + i * 0.09 + Math.random() * 0.05, 0.35, 0.3);
+      },
+      'in-wave': function () {                                                                 /* the swell rising, then the foam hissing out */
+        note('pour', 'triangle', [70, 210], 0, 0.9, 0.26); note('pour', 'triangle', [105, 260], 0.12, 0.8, 0.14);
+        for (var i = 0; i < 12; i++) note('pour', 'square', 2200 + Math.random() * 2600, 0.5 + i * 0.07 + Math.random() * 0.04, 0.02, 0.07 * (1 - i / 14));
+      },
+      'in-city': function () {                                                                 /* a low hum, and a blip for the windows as they come on */
+        note('pour', 'triangle', [65, 82], 0, 1.2, 0.2);
+        for (var i = 0, s = [523.25, 587.33, 659.25, 783.99, 880, 1046.5]; i < 13; i++) note('pour', 'square', s[Math.floor(Math.random() * 6)], 0.16 + i * 0.075 + Math.random() * 0.03, 0.03, 0.12);
+      },
+      'in-lantern': function () {                                                              /* one soft note for each lantern, climbing */
+        [392, 440, 523.25, 587.33, 659.25, 783.99, 880].forEach(function (f, n) { note('pour', 'triangle', f, 0.05 + n * 0.17, 0.5, 0.2); });
+      },
+      'in-warp': function () {                                                                 /* the engines wind up, a ping on arrival */
+        note('pour', 'square', [82, 1320], 0, 0.95, 0.12); note('pour', 'triangle', [165, 2640], 0.05, 0.9, 0.2);
+        note('pour', 'triangle', 2093, 0.98, 0.4, 0.2); note('pour', 'triangle', 3135.96, 1.04, 0.35, 0.12);
+      },
+      'in-lava': function () {                                                                 /* slow, fat bubbles */
+        for (var i = 0, f; i < 8; i++) { f = 70 + Math.random() * 90; note('pour', 'triangle', [f, f * 1.9], 0.08 + i * 0.19 + Math.random() * 0.05, 0.16, 0.3); }
+      },
+      'in-beam': function () {                                                                 /* the foghorn, two tones, and the lamp turning */
+        note('pour', 'square', 146.83, 0, 0.55, 0.12); note('pour', 'square', 110, 0.6, 0.85, 0.13); note('pour', 'triangle', 55, 0.6, 0.85, 0.24);
+        note('pour', 'triangle', [330, 990], 0.1, 1.3, 0.07);
+      },
+      'in-peaks': function () {                                                                /* the ground rumbling up, then four notes for the summits */
+        note('pour', 'triangle', [40, 78], 0, 1.1, 0.32); note('pour', 'square', [36, 52], 0.1, 0.8, 0.1);
+        [196, 261.63, 329.63, 392].forEach(function (f, n) { note('pour', 'triangle', f, 0.55 + n * 0.16, 0.4, 0.17); });
+      },
+      'in-jelly': function () {                                                                /* three soft pulses, each a little higher */
+        [0.06, 0.62, 1.18].forEach(function (at, n) { var f = 294 * Math.pow(1.26, n); note('pour', 'triangle', [f, f * 2], at, 0.36, 0.22); note('pour', 'triangle', f * 4, at + 0.2, 0.25, 0.08); });
+      },
+      'in-erupt': function () {                                                                /* the blast, the rumble after it, the crust cracking */
+        note('pour', 'square', [170, 36], 0, 0.4, 0.26); note('pour', 'triangle', [90, 30], 0, 0.9, 0.34);
+        for (var i = 0; i < 5; i++) note('pour', 'triangle', [44 + Math.random() * 30, 36], 0.4 + i * 0.16, 0.3, 0.26);
+        for (i = 0; i < 8; i++) note('pour', 'square', 90 + Math.random() * 200, 0.7 + i * 0.11 + Math.random() * 0.04, 0.018, 0.16);
+      },
+      'in-balloon': function () {                                                              /* the burner roars three times, and up they go */
+        [0, 0.34, 0.68].forEach(function (at) { note('pour', 'sawtooth', [92, 124], at, 0.2, 0.13); });
+        [261.63, 329.63, 392, 523.25, 659.25].forEach(function (f, n) { note('pour', 'triangle', f, 0.3 + n * 0.2, 0.3, 0.17); });
+      },
+      'in-sand': function () {                                                                 /* wind over sand: a low moan and a long thin hiss */
+        note('pour', 'triangle', [150, 235], 0, 1.3, 0.12);
+        for (var i = 0; i < 16; i++) note('pour', 'square', 3000 + Math.random() * 3000, 0.05 + i * 0.085 + Math.random() * 0.04, 0.02, 0.05);
+      },
+      'in-synth': function () {                                                                /* an arpeggio out of 1985 */
+        [220, 261.63, 329.63, 440, 329.63, 440, 523.25, 659.25].forEach(function (f, n) { note('pour', 'sawtooth', f, n * 0.11, 0.1, 0.11); });
+        note('pour', 'sawtooth', 880, 0.88, 0.5, 0.1); note('pour', 'triangle', 110, 0, 1.1, 0.2);
+      },
+      'in-koi': function () {                                                                  /* plips in still water */
+        for (var i = 0, f; i < 6; i++) { f = 520 + Math.random() * 700; note('pour', 'triangle', [f, f * 1.9], 0.1 + i * 0.24 + Math.random() * 0.08, 0.07, 0.2); }
+        note('pour', 'triangle', [196, 185], 0.3, 1, 0.1);
+      },
+      'in-pane': function () {                                                                 /* drops running down glass */
+        for (var i = 0, f; i < 11; i++) { f = 1300 + Math.random() * 1500; note('pour', 'triangle', [f, f * 0.55], 0.1 + i * 0.11 + Math.random() * 0.05, 0.06, 0.15); }
+        note('pour', 'triangle', [1046.5, 1318.51], 1.4, 0.3, 0.12);
+      },
+      'in-rain': function () {                                                                 /* it patters, and it all slides down */
+        for (var i = 0; i < 16; i++) note('pour', 'square', 1300 + Math.random() * 2000, i * 0.06 + Math.random() * 0.03, 0.014, 0.08);
+        note('pour', 'triangle', [520, 130], 0.25, 0.95, 0.15);
+      },
+      'in-leaves': function () {                                                               /* a gust, and dry leaves in it */
+        note('pour', 'triangle', [170, 430], 0, 0.7, 0.14); note('pour', 'triangle', [430, 200], 0.7, 0.7, 0.1);
+        for (var i = 0; i < 13; i++) note('pour', 'square', 260 + Math.random() * 640, 0.12 + i * 0.09 + Math.random() * 0.04, 0.016, 0.11);
+      },
+      'in-petals': function () {                                                               /* a few plucked notes, falling */
+        [1567.98, 1318.51, 1174.66, 1046.5, 880, 783.99, 659.25].forEach(function (f, n) { note('pour', 'triangle', f, 0.05 + n * 0.19, 0.45, 0.17); });
+      },
+      'in-fire': function () {                                                                 /* it catches with a thump and crackles all over */
+        note('pour', 'triangle', [150, 60], 0, 0.5, 0.26);
+        for (var i = 0; i < 15; i++) note('pour', 'square', 70 + Math.random() * 230, 0.08 + i * 0.085 + Math.random() * 0.03, 0.014 + Math.random() * 0.02, 0.19);
+      },
+      'in-off': function () {                                                                  /* the tube lets go: a falling whine, a click, a last thin ring */
+        note('pour', 'square', [1320, 82], 0, 0.42, 0.14); note('pour', 'square', 62, 0.44, 0.03, 0.26); note('pour', 'triangle', [4186, 3520], 0.48, 0.5, 0.05);
+      },
+      'in-veil': function () {                                                                 /* a slow chord, like glass, for the northern lights */
+        [523.25, 659.25, 783.99, 987.77, 1174.66].forEach(function (f, n) { note('pour', 'triangle', f, 0.05 + n * 0.2, 0.8, 0.13); });
+        note('pour', 'triangle', [2093, 2349.32], 1.0, 0.5, 0.07);
       }
     };
     sndPlay = function (name, p) {
@@ -3057,7 +3133,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
     function start(t) {
       old.width = fresh.width = cv.width; old.height = fresh.height = cv.height; ox.drawImage(last, 0, 0);   /* what is on screen now is the old look */
       t0 = tPrev = t; tEnd = 0; hit = false; pouring = true; drops.length = bubs.length = parts.length = 0;
-      ent = (S.scene !== 'none' ? BYSCENE[S.scene] : BYWEATHER[S.kind]) || null;                             /* its own entrance, or the water */
+      ent = (S.scene !== 'none' ? BYSCENE[S.scene] : S.kind === 'off' && extrasNow().length ? veil : BYWEATHER[S.kind]) || null;   /* its own entrance, or the water */
       if (ent) { grid(); ent.init(); }
       snd(ent ? ent.snd : 'pour');
       sxc = Math.round(cv.width * (0.36 + Math.random() * 0.28)) + 0.5;                                      /* where the stream comes down */
@@ -3162,7 +3238,7 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
       nx.imageSmoothingEnabled = false; nx.clearRect(0, 0, fresh.width, fresh.height); nx.drawImage(old, 0, 0);
       nx.globalCompositeOperation = 'destination-in'; nx.drawImage(mk, 0, 0, aw, ah, 0, 0, w, h); nx.globalCompositeOperation = 'source-over';
       cx.globalCompositeOperation = 'destination-out'; cx.drawImage(mk, 0, 0, aw, ah, 0, 0, w, h); cx.globalCompositeOperation = 'source-over';
-      cx.drawImage(fresh, 0, 0); cx.drawImage(gl, 0, 0, aw, ah, 0, 0, w, h);
+      cx.globalCompositeOperation = 'lighter'; cx.drawImage(fresh, 0, 0); cx.globalCompositeOperation = 'source-over'; cx.drawImage(gl, 0, 0, aw, ah, 0, 0, w, h);
     }
     function art() { cx.setTransform(g, 0, 0, g, 0, 0); }     /* from here on: art pixels */
     function ink(c, a) { cx.fillStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
@@ -3329,7 +3405,510 @@ output .rd { animation: rolldn .24s cubic-bezier(.2, .8, .2, 1); }
         if ((p >= 0.34 && p < 0.45) || (p >= 0.52 && p < 0.56)) strike(bits[1]);
       } };
 
-    var BYSCENE = { campfire: burn, train: rail, code: cols, neon: neon }, BYWEATHER = { snow: frost, blizzard: frost, thunder: flash };
+    /* ---------- the other scenes ---------- */
+    function sq(v) { return v * v; }
+    function sparks(dt, c) {                                  /* glowing specks that drift up and die */
+      for (var i = parts.length - 1, o; i >= 0; i--) {
+        o = parts[i]; o.l -= dt; if (o.l <= 0) { parts.splice(i, 1); continue; }
+        o.x += (o.vx + Math.sin(o.l * 19 + i) * 9) * dt; o.y += o.vy * dt;
+        ink(c, Math.min(1, o.l * 2.5).toFixed(2)); cx.fillRect(Math.round(o.x), Math.round(o.y), 1, 1);
+      }
+    }
+
+    /* Ocean: a breaker rolls in from the right. The crest runs ahead and throws spray, foam on its face, green water behind it that clears to the new look. */
+    var wave = { ms: 1500, snd: 'in-wave',
+      init: function () { },
+      draw: function (p, dt, t) {
+        var lean = aw * 0.3, X = aw + 5 - (aw + lean + 14) * p * (0.55 + 0.45 * p), band = Math.max(10, aw * 0.17), M = md.data, G = gd.data, x, y, j, xf, d, q, a;
+        for (y = 0, j = 0; y < ah; y++) {
+          q = y / ah; xf = X + lean * q * q + Math.sin(y * 0.19 - t * 0.011) * 1.6 - 5 * Math.exp(-y / 5);       /* the top is ahead and curls over */
+          for (x = 0; x < aw; x++, j += 4) {
+            d = x - xf; M[j + 3] = d < 0 ? 255 : 0;
+            if (d < -7 || d >= band) { G[j + 3] = 0; continue; }
+            if (d < 0) { if (Math.random() < 0.11 * (1 + d / 7)) { G[j] = 240; G[j + 1] = 252; G[j + 2] = 255; G[j + 3] = 225; } else G[j + 3] = 0; continue; }   /* spray */
+            if (d < 2.5) { G[j] = 244; G[j + 1] = 254; G[j + 2] = 255; G[j + 3] = 205 + 50 * Math.random(); continue; }                                            /* the foam line */
+            a = 1 - (d - 2.5) / (band - 2.5);
+            if (hash((y >> 1) * 7.31 + Math.floor((d + t * 0.03) / 3) * 1.93) < 0.13) { G[j] = 226; G[j + 1] = 250; G[j + 2] = 250; G[j + 3] = 190 * a; }           /* foam torn along the face */
+            else { G[j] = 30 + 60 * a; G[j + 1] = 120 + 80 * a; G[j + 2] = 160 + 50 * a; G[j + 3] = 190 * a; }
+          }
+        }
+        lay();
+      } };
+
+    /* City skyline: night falls on the old look, then the windows come on one by one. Each lit window opens onto the new look. */
+    var lights = { ms: 1500, snd: 'in-city',
+      init: function () {
+        var cw = 6, ch = 5, nc = Math.ceil(aw / cw), nr = Math.ceil(ah / ch), T = [], x, y, i;
+        for (i = 0; i < nc * nr; i++) T.push(0.1 + 0.74 * (0.72 * Math.random() + 0.28 * (1 - Math.floor(i / nc) / nr)));       /* the lower floors a little sooner */
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) {
+          F[i] = T[Math.floor(x / cw) + Math.floor(y / ch) * nc];                      /* F: when this pixel's window comes on */
+          F2[i] = x % cw === cw - 1 || y % ch === ch - 1 ? 0 : y % ch === 0 ? 2 : 1;   /* F2: 0 = the wall between windows, 2 = the top of the pane */
+        }
+      },
+      draw: function (p) {
+        var dusk = 130 * clamp(p / 0.1), M = md.data, G = gd.data, n = F.length, i, j, d, k, a;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          d = p - F[i]; k = F2[i];
+          if (d < 0) { M[j + 3] = 255; G[j] = 8; G[j + 1] = 8; G[j + 2] = 22; G[j + 3] = dusk; continue; }
+          M[j + 3] = 0;
+          if (d > 0.11) { G[j + 3] = 0; continue; }
+          a = d < 0.05 ? 1 : 1 - (d - 0.05) / 0.06;                                    /* lit, then the light thins and the new look is behind it */
+          if (k === 0) { G[j] = 8; G[j + 1] = 8; G[j + 2] = 22; G[j + 3] = 200 * a; }
+          else { G[j] = k === 2 ? 255 : 250; G[j + 1] = k === 2 ? 236 : 200; G[j + 2] = k === 2 ? 170 : 110; G[j + 3] = 255 * a; }
+        }
+        lay();
+      } };
+
+    /* Lanterns: paper lanterns float up, and their warm light opens the new look in a widening trail behind each one. */
+    var glow = { ms: 1700, snd: 'in-lantern',
+      init: function () {
+        var n = Math.max(4, Math.min(8, Math.round(aw / 34))), s = Math.random() * 50, m = 0, k, x, y, i, v, b;
+        bits.length = 0;
+        for (k = 0; k < n; k++) bits.push({ x: (k + 0.25 + Math.random() * 0.5) * aw / n, s: Math.random() * 0.24, d: 0.5 + Math.random() * 0.14, ph: Math.random() * 6.3 });
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) {
+          v = 9;
+          for (k = 0; k < n; k++) { b = bits[k]; v = Math.min(v, b.s + b.d * (ah - y) / ah + (Math.sqrt(sq(x - b.x - Math.sin(y * 0.07 + b.ph) * 3) + 144) - 12) / aw * 1.5); }
+          F[i] = v + vn(x / 6, y / 6, s) * 0.05; if (F[i] > m) m = F[i];
+        }
+        for (i = 0; i < F.length; i++) F[i] /= m;             /* F: when the light gets here */
+        for (k = 0; k < n; k++) { bits[k].s /= m; bits[k].d /= m; }
+      },
+      draw: function (p, dt, t) {
+        var f = p * 1.04, M = md.data, G = gd.data, n = F.length, i, j, d, a, k, b, x, y;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          d = F[i] - f;
+          if (d > 0.1) { M[j + 3] = 255; G[j + 3] = 0; continue; }
+          if (d > 0) { M[j + 3] = d > 0.025 ? 255 : 255 * d / 0.025; a = 1 - d / 0.1; G[j] = 255; G[j + 1] = 176; G[j + 2] = 84; G[j + 3] = 150 * a * a; continue; }   /* the old look warms as the light nears */
+          M[j + 3] = 0;
+          if (d > -0.05) { a = 1 + d / 0.05; G[j] = 255; G[j + 1] = 214; G[j + 2] = 130; G[j + 3] = 150 * a * a; } else G[j + 3] = 0;
+        }
+        lay(); art();
+        for (k = 0; k < bits.length; k++) {                   /* the lanterns themselves, each at the tip of its trail */
+          b = bits[k]; y = Math.round(ah - (f - b.s) / b.d * ah) + 6; if (y > ah + 5 || y < -8) continue;
+          x = Math.round(b.x + Math.sin(y * 0.07 + b.ph) * 3);
+          ink([255, 190, 90], 0.16); cx.fillRect(x - 5, y - 6, 11, 13); ink([255, 190, 90], 0.2); cx.fillRect(x - 3, y - 4, 7, 9);
+          ink([120, 52, 30], 1); cx.fillRect(x - 1, y - 4, 3, 1); cx.fillRect(x - 1, y + 3, 3, 1);
+          ink([255, 150, 60], 1); cx.fillRect(x - 2, y - 3, 5, 6); ink([255, 214, 130], 1); cx.fillRect(x - 1, y - 2, 3, 4);
+          ink([255, 246, 206], 1); cx.fillRect(x, Math.sin(t * 0.02 + k * 2) > 0 ? y - 1 : y, 1, 2);
+        }
+      } };
+
+    /* Starfield: the jump. The stars stretch into streaks out of the middle, and the new look opens along them. */
+    var warp = { ms: 1300, snd: 'in-warp',
+      init: function () {
+        var NB = 140, jit = [], x0 = aw / 2, y0 = ah / 2, m = Math.sqrt(x0 * x0 + y0 * y0), x, y, i, k;
+        for (k = 0; k < NB; k++) jit.push(Math.random());
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) {
+          k = Math.floor((Math.atan2(y + 0.5 - y0, x + 0.5 - x0) / 6.2832 + 0.5) * NB) % NB;
+          F[i] = Math.sqrt(sq(x + 0.5 - x0) + sq(y + 0.5 - y0)) / m * 0.72 + jit[k] * 0.28;      /* F: when the jump reaches this pixel; every ray is a little early or late */
+          F2[i] = hash(k * 5.7 + 1);                                                             /* F2: how bright this ray's streak is */
+        }
+      },
+      draw: function (p) {
+        var f = 1.25 * Math.pow(p, 1.7), M = md.data, G = gd.data, n = F.length, i, j, d, b, L, a;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          d = F[i] - f; b = F2[i]; M[j + 3] = d > 0 ? 255 : 0;
+          if (d > 0) { if (d < 0.014 && b > 0.45) { G[j] = G[j + 1] = G[j + 2] = 255; G[j + 3] = 255; } else G[j + 3] = 0; continue; }    /* the star at the head of the streak */
+          L = 0.03 + 0.17 * b;
+          if (d > -L) { a = 1 + d / L; G[j] = b > 0.6 ? 255 : 170; G[j + 1] = b > 0.6 ? 255 : 204; G[j + 2] = 255; G[j + 3] = 255 * a * a * (0.3 + 0.7 * b); } else G[j + 3] = 0;
+        }
+        lay();
+      } };
+
+    /* Lava lamp: blobs of wax rise from the floor and sink from the top, run together, and the new look is inside them. */
+    var blobs = { ms: 1700, snd: 'in-lava',
+      init: function () {
+        var n = 9, k, up;
+        bits.length = 0;
+        for (k = 0; k < n; k++) {
+          up = k % 3 !== 2;                                   /* two rise for each one that sinks */
+          bits.push({ x: (k + 0.2 + Math.random() * 0.6) * aw / n, y0: up ? ah + 6 : -6, y1: ah * (up ? 0.3 + Math.random() * 0.4 : 0.15 + Math.random() * 0.3), s: Math.random() * 0.22, r: aw * (0.2 + Math.random() * 0.1), ph: Math.random() * 6.3 });
+        }
+      },
+      draw: function (p, dt, t) {
+        var n = bits.length, bx = [], by = [], br = [], M = md.data, G = gd.data, last = 0.3 * clamp((p - 0.66) / 0.3), out = clamp((1 - p) / 0.14), k, b, e, x, y, j, v, a, q;
+        for (k = 0; k < n; k++) { b = bits[k]; e = ease((p - b.s) / 0.7); bx[k] = b.x + Math.sin(t * 0.004 + b.ph) * 3; by[k] = b.y0 + (b.y1 - b.y0) * e; br[k] = sq(b.r * (0.35 + 1.75 * e)); }
+        for (y = 0, j = 0; y < ah; y++) for (x = 0; x < aw; x++, j += 4) {
+          for (v = last, k = 0; k < n; k++) { q = 1 - (sq(x - bx[k]) + sq(y - by[k])) / br[k]; if (q > 0) v += q * q; }      /* how much wax is here: 0.25 and up is inside a blob */
+          if (v < 0.25) {
+            M[j + 3] = 255;
+            if (v > 0.13) { a = (v - 0.13) / 0.12; G[j] = 255; G[j + 1] = 70; G[j + 2] = 110; G[j + 3] = 235 * a * a * out; } else G[j + 3] = 0;      /* the old look glows where a blob is about to come through */
+          } else {
+            M[j + 3] = 0;
+            if (v < 0.5) { a = 1 - (v - 0.25) / 0.25; G[j] = 255; G[j + 1] = 150 + 70 * a; G[j + 2] = 70; G[j + 3] = 250 * a * a * out; } else G[j + 3] = 0;
+          }
+        }
+        lay();
+      } };
+
+    /* Lighthouse: the beam swings once right round from the lamp. Behind the beam, the new look. */
+    var beam = { ms: 1600, snd: 'in-beam',
+      init: function () {
+        var x0 = Math.round(aw * 0.8) + 0.5, y0 = Math.round(ah * 0.74) - Math.max(14, Math.round(ah * 0.4)) - 5 + 0.5, x, y, i, a;      /* where the scene has its lamp */
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) { a = Math.atan2(y0 - y - 0.5, x + 0.5 - x0) / 6.2832; F[i] = a < 0 ? a + 1 : a; }   /* F: the angle, 0..1, from the right and up over the top */
+        bits.length = 0; bits.push(Math.floor(x0), Math.floor(y0));
+      },
+      draw: function (p) {
+        var f = 1.03 * (0.3 * p + 0.7 * ease(p)), M = md.data, G = gd.data, n = F.length, i, j, d, a;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          d = F[i] - f; M[j + 3] = d > 0 ? 255 : 0;
+          if (d > 0.04 || d < -0.02) { G[j + 3] = 0; continue; }
+          a = d > 0 ? Math.pow(1 - d / 0.04, 1.5) * 0.86 : 1 + d / 0.02;               /* the beam lies on the old look just ahead of the edge */
+          G[j] = 251; G[j + 1] = 241; G[j + 2] = 199; G[j + 3] = 255 * a;
+        }
+        lay(); art();
+        ink([251, 241, 199], 0.3); cx.fillRect(bits[0] - 3, bits[1] - 3, 7, 7); ink([255, 250, 224], 1); cx.fillRect(bits[0] - 1, bits[1] - 1, 3, 3);   /* the lamp */
+      } };
+
+    /* Moonrise peaks: a mountain range pushes up from below, snow on its summits. The new look comes up under it. */
+    var ridge = { ms: 1500, snd: 'in-peaks',
+      init: function () {
+        var s = Math.random() * 50, n = Math.max(4, Math.round(aw / 38)), A = ah * 0.42, pk = [], m = 0, x, k, v, q;
+        for (k = 0; k < n; k++) pk.push([(k + 0.15 + Math.random() * 0.7) * aw / n, 0.5 + Math.random() * 0.5, 0.9 + Math.random() * 0.8]);      /* a peak: where, how high, how steep */
+        bits.length = 0;
+        for (x = 0; x < aw; x++) {
+          for (v = 0, k = 0; k < n; k++) { q = pk[k][1] - Math.abs(x - pk[k][0]) * pk[k][2] / A; if (q > v) v = q; }
+          v += vn(x / 3, 0, s) * 0.07; bits.push(v); if (v > m) m = v;
+        }
+        for (x = 0; x < aw; x++) bits[x] /= m;                /* the skyline, 0..1 */
+      },
+      draw: function (p) {
+        var A = ah * 0.42, base = ah + A + 2 - (ah + A + 8) * (0.4 * p + 0.6 * ease(p)), band = ah * 0.3, M = md.data, G = gd.data, x, y, j, dy, sn, a;
+        for (y = 0, j = 0; y < ah; y++) for (x = 0; x < aw; x++, j += 4) {
+          dy = y - (base - bits[x] * A);
+          if (dy < 0) { M[j + 3] = 255; if (dy > -1.5) { G[j] = 196; G[j + 1] = 212; G[j + 2] = 255; G[j + 3] = 110; } else G[j + 3] = 0; continue; }      /* moonlight along the skyline */
+          M[j + 3] = 0; sn = bits[x] > 0.58 ? 1.5 + (bits[x] - 0.58) * 13 : 0.8;
+          if (dy < sn) { G[j] = bits[x] > 0.58 ? 236 : 150; G[j + 1] = bits[x] > 0.58 ? 244 : 170; G[j + 2] = bits[x] > 0.58 ? 255 : 214; G[j + 3] = 255; }     /* snow on the high ground */
+          else if (dy < band) { a = 1 - dy / band; G[j] = 16; G[j + 1] = 20; G[j + 2] = 38; G[j + 3] = 245 * Math.pow(a, 1.3); }                              /* the dark rock, thinning out below */
+          else G[j + 3] = 0;
+        }
+        lay();
+      } };
+
+    /* Jellyfish: one great bell swims up through the picture, pulsing. Under it, the new look and its trailing arms. */
+    var bell = { ms: 1700, snd: 'in-jelly',
+      init: function () { bits.length = 0; bits.push(aw * (0.4 + Math.random() * 0.2)); for (var k = 0; k < 9; k++) bits.push(Math.random()); },
+      draw: function (p, dt, t) {
+        var x0 = bits[0], u = p + 0.035 * Math.sin(p * 18.85), hw = aw * (0.36 + 0.22 * p) * (1 + 0.05 * Math.cos(p * 18.85)), deep = ah * 0.5;      /* three pulses on the way up */
+        var far = Math.max(x0, aw - x0) / (aw * 0.58), top = ah + 4 - u * (ah + 10 + deep * far * far), band = Math.max(8, ah * 0.1), M = md.data, G = gd.data, E = [], x, y, j, dy, s, a, k, i, n, tx, ty;
+        for (x = 0; x < aw; x++) E.push(top + deep * sq((x - x0) / hw));
+        for (y = 0, j = 0; y < ah; y++) for (x = 0; x < aw; x++, j += 4) {
+          dy = y - E[x];
+          if (dy < 0) { M[j + 3] = 255; if (dy > -2) { G[j] = 150; G[j + 1] = 240; G[j + 2] = 255; G[j + 3] = 100; } else G[j + 3] = 0; continue; }
+          M[j + 3] = 0;
+          if (dy < 1.5) { G[j] = 214; G[j + 1] = 255; G[j + 2] = 250; G[j + 3] = 255; }
+          else if (dy < band) { s = 0.5 + 0.5 * Math.cos((x - x0) / hw * 22); a = 1 - dy / band; G[j] = 120 + 135 * s; G[j + 1] = 220 - 80 * s; G[j + 2] = 255 - 40 * s; G[j + 3] = 185 * a; }   /* the bell, see-through, striped like the real ones */
+          else G[j + 3] = 0;
+        }
+        lay(); art();
+        for (k = 0; k < 8; k++) {                             /* the arms */
+          tx = x0 + (k - 3.5) / 4 * hw * 0.8; ty = top + deep * sq((tx - x0) / hw) + band; n = Math.round(ah * (0.18 + 0.2 * bits[1 + k]));
+          for (i = 0; i < n; i += 2) {
+            y = Math.round(ty + i); if (y < 0 || y >= ah) continue;
+            ink(k % 2 ? [255, 170, 225] : [170, 236, 255], (0.6 * (1 - i / n)).toFixed(2)); cx.fillRect(Math.round(tx + Math.sin(i * 0.14 - t * 0.007 + k * 1.7) * (1 + i * 0.06)), y, 1, 2);
+          }
+        }
+      } };
+
+    /* Volcano: lava runs down over the old look in tongues, bright at the tips. Behind it the crust cools, cracks and falls away from the new look. */
+    var flow = { ms: 1700, snd: 'in-erupt',
+      init: function () { var s = Math.random() * 50, x; bits.length = 0; for (x = 0; x < aw; x++) bits.push(clamp(vn(x / 10, 0, s) * 0.75 + vn(x / 3.5, 3, s) * 0.3)); bits.push(s); },
+      draw: function (p, dt) {
+        var lag = ah * 0.38, band = ah * 0.34, P = Math.pow(p, 1.15) * (ah + lag + band + 3), s = bits[aw], M = md.data, G = gd.data, x, y, j, d, q, v;
+        for (y = 0, j = 0; y < ah; y++) for (x = 0; x < aw; x++, j += 4) {
+          d = P - (1 - bits[x]) * lag - y;
+          if (d < 0) {
+            M[j + 3] = 255;
+            if (d > -3) { G[j] = 255; G[j + 1] = 120; G[j + 2] = 40; G[j + 3] = 150 * (1 + d / 3); if (d > -1 && Math.random() < 0.004) parts.push({ x: x, y: y, vx: (Math.random() - 0.5) * 14, vy: -(0.1 + Math.random() * 0.3) * ah, l: 0.3 + Math.random() * 0.4 }); }
+            else G[j + 3] = 0;
+            continue;
+          }
+          M[j + 3] = 0; q = d / band;
+          if (q >= 1) { G[j + 3] = 0; continue; }
+          v = vn(x / 4, (y - P * 0.5) / 4, s);                /* the lava's own grain, sliding down at half the speed */
+          if (q > 0.6 && v < (q - 0.6) / 0.4) { G[j + 3] = 0; continue; }                 /* the crust has fallen away here */
+          q += (v - 0.5) * 0.25; G[j + 3] = 255;
+          if (d < 2 || q < 0.05) { G[j] = 255; G[j + 1] = 238; G[j + 2] = 150; }
+          else if (q < 0.3) { G[j] = 255; G[j + 1] = 150; G[j + 2] = 40; }
+          else if (q < 0.52) { G[j] = 214; G[j + 1] = 60; G[j + 2] = 24; }
+          else { G[j] = 52; G[j + 1] = 20; G[j + 2] = 16; }
+        }
+        lay(); art(); sparks(dt, [255, 196, 84]);
+      } };
+
+    /* Balloons: hot-air balloons lift off one after another, and each one carries its strip of the old look up and away. */
+    var BALL = [[[204, 36, 29], [250, 189, 47]], [[69, 133, 136], [235, 219, 178]], [[177, 98, 134], [251, 241, 199]], [[104, 157, 106], [250, 189, 47]], [[214, 93, 14], [251, 241, 199]]];
+    var lift = { ms: 1700, snd: 'in-balloon',
+      init: function () {
+        var n = Math.max(4, Math.min(9, Math.round(aw / 30))), k;
+        bits.length = 0;
+        for (k = 0; k < n; k++) bits.push({ s: Math.random() * 0.3, d: 0.56 + Math.random() * 0.12, c: (k * 2 + Math.floor(Math.random() * 2)) % 5, ph: Math.random() * 6.3 });
+      },
+      draw: function (p, dt, t) {
+        var n = bits.length, cw = aw / n, r = Math.max(4, Math.min(11, Math.floor(cw / 2) - 2)), eh = Math.round(r * 2.3), tall = eh + 8, k, b, q, x0, x1, X, Y, i, w, c, m;
+        art();
+        for (k = 0; k < n; k++) {
+          b = bits[k]; q = clamp((p - b.s) / b.d); q = q * (0.45 + 0.55 * q);
+          x0 = Math.round(k * cw); x1 = Math.round((k + 1) * cw); Y = Math.round(ah + 3 - q * (ah + tall + 6));      /* Y: the top of the balloon. Under its basket, the new look */
+          oldAt(x0, 0, x1 - x0, Math.min(ah, Y + tall));
+          if (Y >= ah || Y + tall < 0) continue;
+          X = Math.round((x0 + x1) / 2 + Math.sin(t * 0.004 + b.ph) * 1.2); c = BALL[b.c];
+          for (i = 0; i < eh; i++) {                          /* the envelope: round on top, drawn in to the burner, in two colours, lit from the left */
+            w = Math.max(1, Math.round(i < r ? r * Math.sqrt(1 - sq((r - i - 0.5) / r)) : r * (1 - (i - r) / (eh - r) * 0.72))); m = Math.max(1, Math.round(w * 0.4));
+            ink(c[0], 1); cx.fillRect(X - w, Y + i, w * 2 + 1, 1); ink(c[1], 1); cx.fillRect(X - m, Y + i, m * 2 + 1, 1);
+            ink([255, 240, 210], 0.3); cx.fillRect(X - w, Y + i, Math.max(1, Math.round(w * 0.5)), 1); ink([16, 16, 34], 0.32); cx.fillRect(X + w + 1 - Math.max(1, Math.round(w * 0.5)), Y + i, Math.max(1, Math.round(w * 0.5)), 1);
+          }
+          ink([60, 50, 44], 1); cx.fillRect(X - 2, Y + eh, 1, 4); cx.fillRect(X + 2, Y + eh, 1, 4);                   /* ropes, the flame, the basket */
+          if (Math.sin(t * 0.03 + k * 2.1) > -0.3) { ink([255, 214, 110], 1); cx.fillRect(X, Y + eh, 1, 2); }
+          ink([150, 100, 60], 1); cx.fillRect(X - 2, Y + eh + 4, 5, 3); ink([104, 68, 40], 1); cx.fillRect(X - 2, Y + eh + 6, 5, 1);
+        }
+      } };
+
+    /* Desert dunes: the wind takes the old look away grain by grain, in long streaks from the left. */
+    var sand = { ms: 1600, snd: 'in-sand',
+      init: function () {
+        var s = Math.random() * 50, m = 0, x, y, i, v;
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) {
+          v = x / aw * 0.6 + vn(x / 30, y / 3.5, s) * 0.3 + vn(x / 6, y / 1.5, s + 4) * 0.1; F[i] = v; if (v > m) m = v;
+          F2[i] = hash(i * 1.618 + s);                        /* F2: each grain's own number */
+        }
+        for (i = 0; i < F.length; i++) F[i] /= m;             /* F: when the wind gets here */
+      },
+      draw: function (p, dt) {
+        var f = 1.2 * p - 0.1, M = md.data, G = gd.data, n = F.length, k = aw / 190, i, j, d, q, h2, o;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          d = F[i] - f;
+          if (d > 0.09) { M[j + 3] = 255; G[j + 3] = 0; continue; }
+          h2 = F2[i] * 7.31 % 1;
+          if (d > 0) {                                        /* thinning: more and more grains are gone */
+            q = d / 0.09; M[j + 3] = F2[i] < 0.12 + 0.88 * q ? 255 : 0;
+            if (h2 < 0.34 * (1 - q)) { G[j] = h2 < 0.12 ? 244 : 214; G[j + 1] = h2 < 0.12 ? 214 : 170; G[j + 2] = h2 < 0.12 ? 150 : 100; G[j + 3] = 235; } else G[j + 3] = 0;
+            if (q < 0.5 && Math.random() < 0.0016) parts.push({ x: i % aw, y: Math.floor(i / aw), vx: (80 + Math.random() * 110) * k, vy: -10 + Math.random() * 26, l: 0.25 + Math.random() * 0.3 });
+          } else {
+            M[j + 3] = 0;
+            if (d > -0.05 && h2 < 0.22 * (1 + d / 0.05)) { G[j] = 226; G[j + 1] = 188; G[j + 2] = 120; G[j + 3] = 215; } else G[j + 3] = 0;
+          }
+        }
+        lay(); art();
+        for (i = parts.length - 1; i >= 0; i--) {             /* grains on the wind */
+          o = parts[i]; o.l -= dt; if (o.l <= 0) { parts.splice(i, 1); continue; }
+          o.x += o.vx * dt; o.y += o.vy * dt;
+          ink([236, 200, 132], Math.min(1, o.l * 4).toFixed(2)); cx.fillRect(Math.round(o.x), Math.round(o.y), 2, 1);
+        }
+      } };
+
+    /* Synth sunset: a line is drawn across each stripe, the lowest first, and the stripe opens from it, pink above and blue below. */
+    var bars = { ms: 1400, snd: 'in-synth',
+      init: function () { },
+      draw: function (p) {
+        var nb = Math.max(6, Math.round(ah / 13)), k, y0, y1, c, q, o, a, b, w;
+        art();
+        for (k = 0; k < nb; k++) {
+          y0 = Math.round(k * ah / nb); y1 = Math.round((k + 1) * ah / nb); c = (y0 + y1) >> 1; q = (p - 0.08 - 0.5 * (1 - k / (nb - 1))) / 0.38;
+          if (q <= 0) {
+            oldAt(0, y0, aw, y1 - y0);
+            if (q > -0.2) { w = Math.round(aw * (1 + q / 0.2)); ink([255, 60, 170], 1); cx.fillRect(0, c, w, 1); ink([255, 236, 250], 1); cx.fillRect(Math.max(0, w - 3), c, Math.min(3, w), 1); }
+            continue;
+          }
+          if (q >= 1) continue;
+          o = ease(q) * (y1 - y0) / 2; a = Math.max(y0, Math.round(c - o)); b = Math.min(y1, Math.round(c + o) + 1);
+          oldAt(0, y0, aw, a - y0); oldAt(0, b, aw, y1 - b);
+          cx.globalCompositeOperation = 'lighter'; ink([255, 60, 170], (0.16 * (1 - q)).toFixed(3)); cx.fillRect(0, a, aw, b - a); cx.globalCompositeOperation = 'source-over';
+          ink([255, 60, 170], 1); cx.fillRect(0, a, aw, 1); if (b - a > 1) { ink([60, 220, 255], 1); cx.fillRect(0, b - 1, aw, 1); }
+        }
+      } };
+
+    /* Koi pond: something stirs the water. The old look wobbles apart like a reflection, a koi glides through, and the water settles on the new look. */
+    var ripple = { ms: 1700, snd: 'in-koi',
+      init: function () { bits.length = 0; bits.push(ah * (0.3 + Math.random() * 0.4), Math.random() * 6.3); },
+      draw: function (p, dt, t) {
+        var A = 5 * Math.sin(p * Math.PI), ao = 1 - ease((p - 0.25) / 0.45), m = Math.ceil(A * 1.5), w = aw * g, y, v, dx, q, fx, fy, wag;
+        nx.globalCompositeOperation = 'source-over'; nx.clearRect(0, 0, fresh.width, fresh.height); nx.drawImage(cv, 0, 0);       /* the new look, kept */
+        cx.clearRect(0, 0, cv.width, cv.height); art();
+        for (y = 0; y < ah; y += 2) {                         /* two rows at a time, each pushed sideways by the ripples; the old look fades into the new */
+          v = Math.sin(y * 0.21 + t * 0.011) + 0.5 * Math.sin(y * 0.09 - t * 0.007); dx = Math.round(A * v);
+          if (ao < 1) { cx.globalAlpha = 1 - ao; cx.drawImage(fresh, 0, y * g, w, 2 * g, Math.round(dx * 0.6) - m, y, aw + 2 * m, 2); }
+          if (ao > 0) { cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = ao; cx.drawImage(old, 0, y * g, w, 2 * g, -dx - m, y, aw + 2 * m, 2); cx.globalCompositeOperation = 'source-over'; }
+          cx.globalAlpha = 1;
+          if (v > 1.1) { ink([210, 244, 255], (0.012 * A).toFixed(3)); cx.fillRect(0, y, aw, 2); }                                   /* light on the crests */
+        }
+        q = (p - 0.1) / 0.8;
+        if (q > 0 && q < 1) {                                 /* the koi, right to left */
+          fx = Math.round(aw + 8 - q * (aw + 30)); fy = Math.round(bits[0] + Math.sin(q * 7 + bits[1]) * 5); wag = Math.sin(t * 0.02) > 0 ? 1 : 0;
+          ink([10, 30, 40], 0.25); cx.fillRect(fx + 1, fy + 3, 10, 2);
+          ink([240, 120, 40], 1); cx.fillRect(fx, fy - 1, 10, 3); cx.fillRect(fx + 1, fy - 2, 7, 5); cx.fillRect(fx + 10, fy - 1 + wag, 2, 2); cx.fillRect(fx + 12, fy - 2 + wag, 2, 4);
+          ink([250, 244, 230], 1); cx.fillRect(fx + 3, fy - 2, 2, 2); cx.fillRect(fx + 6, fy, 3, 2); cx.fillRect(fx + 13, fy - 2 + wag, 1, 1);
+          ink([20, 20, 30], 1); cx.fillRect(fx + 1, fy - 1, 1, 1);
+        }
+      } };
+
+    /* Rainy window: the glass mists over, drops run down it and leave clear trails, and then the rest of the mist goes. */
+    var trails = { ms: 1800, snd: 'in-pane',
+      init: function () {
+        var s = Math.random() * 50, n = Math.max(14, Math.round(aw / 7)), x, y, i, k, b, xx, T, hw;
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) F[i] = 0.8 + 0.17 * vn(x / 9, y / 9, s);       /* F: when this pixel clears. What no drop crosses clears last */
+        bits.length = 0;
+        for (k = 0; k < n; k++) {
+          b = { s: 0.04 + 0.5 * (k + Math.random()) / n, d: 0.2 + Math.random() * 0.16, hw: 1 + Math.floor(Math.random() * 3), xs: [] }; x = Math.random() * aw;
+          for (y = 0; y < ah; y++) {
+            if (y % 5 === 0) x += Math.floor(Math.random() * 3 - 1) * (Math.random() < 0.3 ? 2 : 1);
+            b.xs.push(Math.round(x)); T = b.s + b.d * Math.pow(y / ah, 0.8); hw = b.hw;
+            for (xx = -hw; xx <= hw; xx++) { i = y * aw + Math.round(x) + xx; if (Math.round(x) + xx >= 0 && Math.round(x) + xx < aw && T + Math.abs(xx) * 0.006 < F[i]) F[i] = T + Math.abs(xx) * 0.006; }
+          }
+          bits.push(b);
+        }
+      },
+      draw: function (p) {
+        var fog = 84 * clamp(p / 0.12), M = md.data, G = gd.data, n = F.length, i, j, d, a, k, b, q, x, y;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          d = F[i] - p;
+          if (d > 0) { a = F[i] >= 0.8 ? clamp(d / 0.05) : 1; M[j + 3] = 255 * a; G[j] = 206; G[j + 1] = 218; G[j + 2] = 230; G[j + 3] = fog * a; continue; }      /* misted; the last of it thins out softly */
+          M[j + 3] = 0;
+          if (d > -0.03 && F[i] < 0.8) { G[j] = 232; G[j + 1] = 246; G[j + 2] = 255; G[j + 3] = 170 * (1 + d / 0.03); } else G[j + 3] = 0;                          /* a trail is still wet just behind its drop */
+        }
+        lay(); art();
+        for (k = 0; k < bits.length; k++) {                   /* the drops */
+          b = bits[k]; q = (p - b.s) / b.d; if (q <= 0 || q >= 1) continue;
+          y = Math.min(ah - 1, Math.round(ah * Math.pow(q, 1.25))); x = b.xs[y];
+          ink([200, 226, 244], 0.9); cx.fillRect(x - b.hw, y - 1, b.hw * 2 + 1, 3); ink([244, 252, 255], 1); cx.fillRect(x - b.hw, y - 1, 1, 1); cx.fillRect(x - b.hw + 1, y + 2, Math.max(1, b.hw * 2 - 1), 1);
+        }
+      } };
+
+    /* ---------- the other weathers (for a look with no scene) ---------- */
+
+    /* Rain: the old look runs down the glass like wet paint, strip by strip. */
+    var melt = { ms: 1500, snd: 'in-rain',
+      init: function () { var n = Math.ceil(aw / 2), v = Math.random() * 0.3, k; bits.length = 0; for (k = 0; k < n; k++) { v = Math.max(0, Math.min(0.34, v + (Math.random() - 0.5) * 0.11)); bits.push(v); } },   /* each strip: when it lets go */
+      draw: function (p) {
+        var k, x, q, off;
+        art();
+        for (k = 0; k < bits.length; k++) {
+          x = k * 2; q = (p - bits[k]) / 0.62;
+          if (q <= 0) { oldAt(x, 0, 2, ah); continue; }
+          off = Math.round((ah + 8) * q * q); if (off >= ah) continue;
+          cx.clearRect(x, off, 2, ah - off); cx.drawImage(old, x * g, 0, 2 * g, (ah - off) * g, x, off, 2, ah - off);
+          ink([190, 226, 255], 0.85); cx.fillRect(x, off - 1, 2, 2); ink([150, 200, 240], 0.3); cx.fillRect(x, off - 7, 1, 6);       /* a drop rides the top of each strip */
+        }
+      } };
+
+    /* Leaves: a gust from the right strips the old look away. Leaves cling along the edge, then let go and tumble off. */
+    var LEAF = [[214, 93, 14], [250, 189, 47], [204, 36, 29], [152, 151, 26]];
+    var gust = { ms: 1600, snd: 'in-leaves',
+      init: function () {
+        var s = Math.random() * 50, m = 0, x, y, i, v, b;
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) {
+          v = (aw - x) / aw * 0.5 + y / ah * 0.2 + vn(x / 8, y / 8, s) * 0.22 + vn(x / 3, y / 3, s + 7) * 0.06; F[i] = v; if (v > m) m = v;
+          b = Math.floor(x / 3) * 7.13 + Math.floor((y + (Math.floor(x / 3) & 1)) / 2) * 3.31 + s; F2[i] = Math.floor(hash(b * 1.7) * 4) + hash(b) * 0.999;      /* F2: a leaf-sized patch: its colour (the whole part) and its own number */
+        }
+        for (i = 0; i < F.length; i++) F[i] /= m;
+      },
+      draw: function (p, dt, t) {
+        var f = 1.2 * p - 0.1, M = md.data, G = gd.data, n = F.length, k = aw / 190, i, j, d, c, v, o;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          d = F[i] - f;
+          if (d > 0.08 || d < -0.05) { M[j + 3] = d > 0 ? 255 : 0; G[j + 3] = 0; continue; }
+          c = F2[i] | 0; v = F2[i] - c; M[j + 3] = d > 0 ? 255 : 0;
+          if (v < (d > 0 ? 0.6 * (1 - d / 0.08) : 0.34 * (1 + d / 0.05))) { G[j] = LEAF[c][0]; G[j + 1] = LEAF[c][1]; G[j + 2] = LEAF[c][2]; G[j + 3] = 240; } else G[j + 3] = 0;
+          if (d < 0 && d > -0.006 && Math.random() < 0.02) parts.push({ x: i % aw, y: Math.floor(i / aw), vx: -(50 + Math.random() * 90) * k, vy: 8 + Math.random() * 50, l: 0.4 + Math.random() * 0.5, c: c, ph: Math.random() * 6.3 });
+        }
+        lay(); art();
+        for (i = parts.length - 1; i >= 0; i--) {             /* leaves in the air, turning over as they go */
+          o = parts[i]; o.l -= dt; if (o.l <= 0) { parts.splice(i, 1); continue; }
+          o.x += o.vx * dt; o.y += (o.vy + Math.sin(o.l * 14 + o.ph) * 30) * dt;
+          ink(LEAF[o.c], Math.min(1, o.l * 3).toFixed(2));
+          if (Math.sin(o.l * 22 + o.ph) > 0) cx.fillRect(Math.round(o.x), Math.round(o.y), 3, 2); else cx.fillRect(Math.round(o.x), Math.round(o.y), 2, 3);
+        }
+      } };
+
+    /* Cherry petals: a shower of petals comes down, and under it the old look fades softly into the new, from the top. */
+    var PETAL = [[255, 183, 197], [255, 214, 224], [244, 143, 177]];
+    var shower = { ms: 1700, snd: 'in-petals',
+      init: function () {
+        var s = Math.random() * 50, m = 0, n = Math.round(aw * 1.3), x, y, i, v, k, y0;
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) { v = y / ah * 0.8 + vn(x / 14, y / 14, s) * 0.2; F[i] = v; if (v > m) m = v; }
+        for (i = 0; i < F.length; i++) F[i] /= m;
+        bits.length = 0;
+        for (k = 0; k < n; k++) { y0 = -2 - Math.random() * ah * 1.1; bits.push({ x: Math.random() * aw * 1.3, y: y0, v: (ah + 4 - y0) / (0.72 + 0.26 * Math.random()), ph: Math.random() * 6.3, c: k % 3 }); }      /* every petal is past the bottom before the end */
+      },
+      draw: function (p, dt, t) {
+        var f = 1.62 * p - 0.31, M = md.data, G = gd.data, n = F.length, i, j, a, b, x, y;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          a = (F[i] - f) / 0.3; a = a < 0 ? 0 : a > 1 ? 1 : a; M[j + 3] = 255 * a;
+          if (a > 0 && a < 1) { G[j] = 255; G[j + 1] = 196; G[j + 2] = 214; G[j + 3] = 30 * Math.sin(a * 3.1416); } else G[j + 3] = 0;       /* a pink haze where the two looks meet */
+        }
+        lay(); art();
+        for (i = 0; i < bits.length; i++) {
+          b = bits[i]; y = Math.round(b.y + b.v * p); if (y < -2 || y >= ah) continue;
+          x = Math.round(b.x - p * aw * 0.3 + Math.sin(t * 0.005 + b.ph) * 3); ink(PETAL[b.c], 0.92);
+          if (Math.sin(t * 0.011 + b.ph * 3) > 0) cx.fillRect(x, y, 3, 1); else cx.fillRect(x, y, 2, 2);
+        }
+      } };
+
+    /* Fire: the old look glows hot and burns through in holes, like film in a projector. Embers on every edge, sparks going up. */
+    var smoulder = { ms: 1500, snd: 'in-fire',
+      init: function () {
+        var s = Math.random() * 50, lo = 9, hi = 0, x, y, i, v;
+        for (y = 0, i = 0; y < ah; y++) for (x = 0; x < aw; x++, i++) { v = vn(x / 15, y / 15, s) * 0.6 + vn(x / 6, y / 6, s + 3) * 0.3 + vn(x / 2.5, y / 2.5, s + 7) * 0.1; F[i] = v; if (v > hi) hi = v; if (v < lo) lo = v; }
+        for (i = 0; i < F.length; i++) F[i] = (F[i] - lo) / (hi - lo);                 /* F: when this pixel burns through */
+      },
+      draw: function (p, dt) {
+        var f = 1.2 * p - 0.09, heat = 70 * clamp(p / 0.3), M = md.data, G = gd.data, n = F.length, i, j, d, a;
+        for (i = 0, j = 0; i < n; i++, j += 4) {
+          d = F[i] - f; M[j + 3] = d > 0 ? 255 : 0;
+          if (d > 0.07) { G[j] = 255; G[j + 1] = 70; G[j + 2] = 20; G[j + 3] = heat; }                                                        /* still whole, but hot */
+          else if (d > 0.012) { a = (d - 0.012) / 0.058; G[j] = 20 + 235 * a; G[j + 1] = 9 + 61 * a; G[j + 2] = 5 + 15 * a; G[j + 3] = 235 - (235 - heat) * a; }   /* charring */
+          else if (d > -0.012) {
+            G[j] = 255; G[j + 1] = 222; G[j + 2] = 120; G[j + 3] = 255;
+            if (Math.random() < 0.004) parts.push({ x: i % aw, y: Math.floor(i / aw), vx: (Math.random() - 0.5) * 12, vy: -(0.2 + Math.random() * 0.5) * ah, l: 0.3 + Math.random() * 0.5 });
+          }
+          else if (d > -0.09) { a = 1 - (-d - 0.012) / 0.078; G[j] = 250; G[j + 1] = 90 + 90 * a; G[j + 2] = 30; G[j + 3] = 210 * a * a * (0.7 + 0.3 * Math.random()); }
+          else G[j + 3] = 0;
+        }
+        lay(); art(); sparks(dt, [255, 196, 84]);
+      } };
+
+    /* Off: the picture is switched off like an old television. It folds to a bright line, the line to a dot, the dot fades. */
+    var tube = { ms: 1100, snd: 'in-off',
+      init: function () { },
+      draw: function (p) {
+        var e = ease(p / 0.42), hh = Math.max(1, Math.round(ah * (1 - e))), y = (ah - hh) >> 1, mx0 = aw >> 1, my0 = ah >> 1, q, w;
+        art();
+        if (p < 0.42) {
+          cx.clearRect(0, y, aw, hh); cx.drawImage(old, 0, 0, old.width, old.height, 0, y, aw, hh);
+          ink([236, 246, 255], (0.92 * e * e).toFixed(3)); cx.fillRect(0, y, aw, hh);
+          if (hh < 8) { ink([236, 246, 255], 0.22); cx.fillRect(0, y - 2, aw, hh + 4); }
+        } else if (p < 0.64) {
+          q = ease((p - 0.42) / 0.22); w = Math.max(2, Math.round(aw * (1 - q)));
+          ink([236, 246, 255], 0.28); cx.fillRect(mx0 - (w >> 1) - 2, my0 - 1, w + 4, 3); ink([255, 255, 255], 1); cx.fillRect(mx0 - (w >> 1), my0, w, 1);
+        } else {
+          q = 1 - (p - 0.64) / 0.36;
+          ink([236, 246, 255], (0.3 * q).toFixed(3)); cx.fillRect(mx0 - 3, my0, 7, 1); cx.fillRect(mx0, my0 - 2, 1, 5); ink([255, 255, 255], q.toFixed(3)); cx.fillRect(mx0 - 1, my0, 2, 1);
+        }
+      } };
+
+    /* No scene and no weather, but something in the sky (an aurora, birds, fireworks...): curtains of northern light come down over the old look. */
+    var veil = { ms: 1600, snd: 'in-veil',
+      init: function () {
+        var s = Math.random() * 50, lo = 9, hi = 0, x, v;
+        bits.length = 0;
+        for (x = 0; x < aw; x++) { v = vn(x / 22, 0, s) * 0.7 + vn(x / 5, 5, s) * 0.3; bits.push(v); if (v > hi) hi = v; if (v < lo) lo = v; }
+        for (x = 0; x < aw; x++) bits[x] = (bits[x] - lo) / (hi - lo);      /* how far each fold of the curtain hangs down, 0..1 */
+      },
+      draw: function (p, dt, t) {
+        var lag = ah * 0.45, tail = ah * 0.5, P = (0.35 * p + 0.65 * ease(p)) * (ah + lag + tail + 4), M = md.data, G = gd.data, x, y, j, d, a;
+        for (y = 0, j = 0; y < ah; y++) for (x = 0; x < aw; x++, j += 4) {
+          d = P - (1 - bits[x]) * lag + Math.sin(x * 0.11 + t * 0.004) * 2 - y;      /* how far above the hem this pixel is */
+          if (d < 0) { M[j + 3] = 255; if (d > -4) { G[j] = 190; G[j + 1] = 255; G[j + 2] = 220; G[j + 3] = 150 * (1 + d / 4); } else G[j + 3] = 0; continue; }
+          M[j + 3] = d < 6 ? 255 * (1 - d / 6) : 0;                                   /* the old look fades out through the hem */
+          if (d < tail) { a = 1 - d / tail; G[j] = 150 - 30 * a; G[j + 1] = 110 + 145 * a; G[j + 2] = 230 - 60 * a; G[j + 3] = 215 * a * a * (0.6 + 0.4 * Math.sin(x * 0.9 + bits[x] * 9)); }   /* green at the hem, violet higher up, in fine rays */
+          else G[j + 3] = 0;
+        }
+        lay();
+      } };
+
+    var BYSCENE = { campfire: burn, train: rail, code: cols, neon: neon, ocean: wave, city: lights, lanterns: glow, starfield: warp, lava: blobs, lighthouse: beam, peaks: ridge, jelly: bell,
+                    volcano: flow, balloons: lift, dunes: sand, synth: bars, koi: ripple, pane: trails };      /* waterfall and aquarium keep the water */
+    var BYWEATHER = { snow: frost, blizzard: frost, thunder: flash, rain: melt, leaves: gust, petals: shower, fire: smoulder, off: tube };
 
     function enter(t) {
       var w = cv.width, h = cv.height, p = (t - t0) / ent.ms, dt = Math.min((t - tPrev) / 1000, 0.1);
