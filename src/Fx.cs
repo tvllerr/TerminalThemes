@@ -17,7 +17,7 @@ public sealed class Settings
     public bool Animated { get { return weather != "off" || scene != "none" || sky != "off" || fog || fireflies || aurora || shoot || birds || fireworks; } }
 }
 
-public sealed class Fx
+public sealed partial class Fx
 {
     public Settings S = new Settings();
     public int W = 1, H = 1;
@@ -129,6 +129,7 @@ public sealed class Fx
     public void Resize(int w, int h)
     {
         W = Math.Max(8, w); H = Math.Max(8, h);
+        EntStop();                                              /* an entrance under way ends with the old size (Ent.cs) */
         buf = new float[W * H * 4]; sk = new float[W * H * 4]; Out = new int[W * H];
         skRows = Math.Min(H, Math.Max((int)Math.Ceiling(H * 0.32) + 16, 26));
         dens = Math.Max(1, Math.Min(6, W * H / 45000.0));       /* the preview stage was about 300 x 150; keep its density in bigger windows */
@@ -2064,6 +2065,7 @@ public sealed class Fx
         if (S.fog) DrawFog();
         if (S.fireflies) DrawFlies();
         tintOn = false;
+        if (ent != null) EntStep(dt);                           /* a look that has just changed comes in over the old one (Ent.cs) */
 
         /* Output is see-through wherever no effect drew (so the wallpaper still shows through the terminal).
            Where an effect drew, the terminal covers it with its own background, so the colour is pushed further

@@ -15,7 +15,7 @@ if not exist "%OUT%" mkdir "%OUT%"
   /r:"%FW%\WPF\PresentationCore.dll" /r:"%FW%\WPF\PresentationFramework.dll" /r:"%FW%\WPF\WindowsBase.dll" /r:"%FW%\System.Xaml.dll" ^
   /r:"%FW%\System.Web.Extensions.dll" /r:"%FW%\System.Drawing.dll" ^
   /r:"%ROOT%lib\Microsoft.Web.WebView2.Core.dll" /r:"%ROOT%lib\Microsoft.Web.WebView2.Wpf.dll" ^
-  "%ROOT%src\App.cs" "%ROOT%src\Fx.cs" "%ROOT%src\Picker.cs" "%ROOT%src\Profiles.cs" "%ROOT%src\Wt.cs" "%ROOT%src\Explorer.cs" || exit /b 1
+  "%ROOT%src\App.cs" "%ROOT%src\Fx.cs" "%ROOT%src\Ent*.cs" "%ROOT%src\Picker.cs" "%ROOT%src\Profiles.cs" "%ROOT%src\Wt.cs" "%ROOT%src\Explorer.cs" || exit /b 1
 
 "%FW%\csc.exe" /nologo /target:exe /optimize+ /platform:x64 /win32icon:"%ROOT%assets\weather.ico" /out:"%OUT%\TerminalThemesTab.exe" "%ROOT%src\Tab.cs" || exit /b 1
 

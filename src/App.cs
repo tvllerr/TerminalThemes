@@ -220,7 +220,7 @@ sealed class Backdrop
     WriteableBitmap bmp;
     N.WinEventProc hookProc;                         /* kept alive for the hooks */
     readonly FitGate gate = new FitGate(); N.RECT last; bool shown, moving, covered, quitting;
-    int px = 3, pending; volatile int fps = 30; volatile bool running;
+    int px = 3, pending; volatile int fps = 30; volatile bool running; bool entering;
     readonly Stopwatch clock = Stopwatch.StartNew(); double lastT;
     FileSystemWatcher watch;
     const int TabRow = 50, TabRowMax = 40;           /* height of the terminal's tab row in pixels at 100% scaling */
@@ -269,7 +269,11 @@ sealed class Backdrop
     void Reload()
     {
         if (quitting) return;
-        fx.S = xpl ? Config.LoadExplorer() : Config.LoadCurrent(); fps = fx.S.fps;
+        Settings look = xpl ? Config.LoadExplorer() : Config.LoadCurrent();
+        /* another look while the picture is on screen: it comes in with its entrance, as in the picker's preview (Ent.cs).
+           Not at the start, not while hidden or covered, and not when Windows has its animations switched off. */
+        if (bmp != null && shown && !covered && Fx.LookKey(look) != Fx.LookKey(fx.S) && SystemParameters.ClientAreaAnimation) fx.Enter(look); else fx.S = look;
+        entering = fx.Entering; fps = entering ? 30 : fx.S.fps;      /* an entrance always runs smooth, as in the picker */
         double op, r, g, b;
         if (xpl)
         {
@@ -397,7 +401,7 @@ sealed class Backdrop
         }
     }
 
-    void UpdateRunning() { running = shown && !covered && fx.S.Animated; lastT = clock.Elapsed.TotalSeconds; }
+    void UpdateRunning() { running = shown && !covered && (fx.S.Animated || fx.Entering); lastT = clock.Elapsed.TotalSeconds; }
     void Quit()
     {
         if (quitting) return; quitting = true; running = false;
@@ -435,6 +439,7 @@ sealed class Backdrop
         double now = clock.Elapsed.TotalSeconds, dt = Math.Min(0.1, Math.Max(0, now - lastT)); lastT = now;
         fx.Draw(dt, now);
         bmp.WritePixels(new Int32Rect(0, 0, fx.W, fx.H), fx.Out, fx.W * 4, 0);
+        if (entering && !fx.Entering) { entering = false; fps = fx.S.fps; UpdateRunning(); }      /* the entrance is over: back to the look's own pace (or to rest) */
     }
 }
 
