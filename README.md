@@ -6,9 +6,9 @@ https://github.com/user-attachments/assets/69cf437f-b691-45d7-a2ab-56cb97f074a4
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)](#what-you-need)
-[![Download size: 471 KB](https://img.shields.io/badge/download-471%20KB-brightgreen)](../../releases/latest)
+[![Download size: 480 KB](https://img.shields.io/badge/download-480%20KB-brightgreen)](../../releases/latest)
 
-### [⬇ Download v1.0.0 (471 KB ZIP)](../../releases/latest)
+### [⬇ Download v1.0.0 (480 KB ZIP)](../../releases/latest)
 
 Unzip anywhere, double-click `TerminalThemes.exe`. No installer, no admin rights.
 
@@ -29,7 +29,7 @@ Measured live on a Ryzen 5 5600X + RTX 3060 Ti, with the backdrop running at 30 
 | Memory | **34.2 MB**, less than Task Manager itself (88.3 MB) |
 | Disk | **0 MB/s** |
 | Network | **0 Mbps** |
-| Download | **471 KB** ZIP: a 220 KB C# `.exe`. No Electron, no services. |
+| Download | **480 KB** ZIP: a 220 KB C# `.exe`. No Electron, no services. |
 | Minimised, covered, or a full-screen game running | **pauses to 0%** |
 
 - **Nothing to install.** Unzip, run. No services, no admin rights, no background program when no themed terminal is open.
@@ -47,7 +47,7 @@ Measured live on a Ryzen 5 5600X + RTX 3060 Ti, with the backdrop running at 30 
 3. Scroll to **Terminals** and switch on the profile you want themed (PowerShell, Command Prompt, Ubuntu, your own ones).
 4. Open a new tab or window of that profile. Pick a look and press **Apply to terminal**, or switch **Live** on and watch the terminal follow as you play with the controls.
 
-Windows may show a "Windows protected your PC" notice the first time (see [why](#-download-v100-471-kb-zip)): choose **More info**, then **Run anyway**, or build it yourself (below). To check a download, compare `Get-FileHash TerminalThemes-vX.Y.Z.zip` in PowerShell with the SHA-256 on the Releases page.
+Windows may show a "Windows protected your PC" notice the first time (see [why](#-download-v100-480-kb-zip)): choose **More info**, then **Run anyway**, or build it yourself (below). To check a download, compare `Get-FileHash TerminalThemes-vX.Y.Z.zip` in PowerShell with the SHA-256 on the Releases page.
 
 ## What switching a profile on does
 
