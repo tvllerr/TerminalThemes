@@ -9,4 +9,15 @@
 /dev/
 /old/
 /current.json
-tests/scratch-tab/
+/tests/scratch-tab/
+# backups and editor / OS leftovers
+*.bak*
+*.old
+*.old.*
+*.orig
+*.tmp
+Thumbs.db
+desktop.ini
+/.vs/
+/.vscode/
+/.claude/

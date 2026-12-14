@@ -1,4 +1,6 @@
 # Packs the built app\ folder into dist\TerminalThemes-<version>.zip. release.cmd runs this after building and testing.
+# -Name sets the zip's name instead (the GitHub release workflow passes TerminalThemes-<tag>).
+param([string]$Name)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $app = Join-Path $root 'app'
@@ -8,7 +10,8 @@ $files = 'TerminalThemes.exe', 'TerminalThemesTab.exe', 'picker.html', 'presets.
          'README.md', 'LICENSE.txt', 'WebView2-LICENSE.txt', 'Uninstall.cmd'
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
-$zip = Join-Path $dist "TerminalThemes-$version.zip"
+if (-not $Name) { $Name = "TerminalThemes-$version" }
+$zip = Join-Path $dist "$Name.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $out = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
