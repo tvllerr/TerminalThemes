@@ -1,12 +1,8 @@
-
-
-https://github.com/user-attachments/assets/69cf437f-b691-45d7-a2ab-56cb97f074a4
-
 # Terminal Themes
 
 Animated pixel-art scenes behind the text of Windows Terminal and File Explorer, for less than 1% of your CPU and GPU.
 
-<!-- DRAG-AND-DROP 8.56 MB TRAILER MP4 HERE ON GITHUB -->
+https://github.com/user-attachments/assets/69cf437f-b691-45d7-a2ab-56cb97f074a4
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)](#what-you-need)
